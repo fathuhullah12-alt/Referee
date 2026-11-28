@@ -1016,16 +1016,51 @@
       background: color-mix(in srgb, var(--rose-bg) 45%, var(--field));
     }
     .p-num {
-      min-width: 24px;
-      height: 24px;
+      min-width: 28px;
+      height: 26px;
+      padding: 0 5px;
       border-radius: 7px;
-      background: var(--chip);
-      color: var(--fg-muted);
-      font: 800 13px var(--font-display);
+      background: color-mix(in srgb, var(--tc, var(--teal)) 22%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--tc, var(--teal)) 55%, var(--line));
+      color: var(--fg);
+      font: 800 14.5px/1 var(--font-display);
+      letter-spacing: .02em;
       display: grid;
       place-items: center;
       flex: none;
     }
+    .p-av {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex: none;
+      display: grid;
+      place-items: center;
+      background: color-mix(in srgb, var(--tc, var(--teal)) 20%, var(--card));
+      border: 1.5px solid color-mix(in srgb, var(--tc, var(--teal)) 45%, var(--line));
+      color: var(--fg);
+      font: 800 12px/1 var(--font-display);
+      text-transform: uppercase;
+    }
+    .p-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .p-av.sm { width: 24px; height: 24px; font-size: 10.5px; }
+    .team-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex: none;
+      display: grid;
+      place-items: center;
+      background: color-mix(in srgb, var(--tc, var(--teal)) 18%, var(--field));
+      border: 1px solid color-mix(in srgb, var(--tc, var(--teal)) 45%, var(--line));
+      color: var(--fg);
+      font: 800 12px/1 var(--font-display);
+      text-transform: uppercase;
+    }
+    .team-logo img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 1px; background: #fff; }
+    .team-logo.sm { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; }
     .p-name { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
     .p-name b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .p-badges { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fg-muted); flex-wrap: wrap; }
@@ -1454,21 +1489,28 @@
     .ps-wrap {
       flex: 1 1 auto;
       min-height: 0;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 12px 0 36px;
+      gap: 8px;
+      padding: 8px 0 10px;
     }
     .ps-wrap[hidden] { display: none; }
+    .ps-frozen {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 54vh;
+      overflow-y: auto;
+    }
     .ps-bar {
       flex: none;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      padding: 12px;
+      padding: 10px 12px;
       border-radius: 14px;
       background: var(--card);
       border: 1px solid var(--line);
@@ -1485,35 +1527,61 @@
     .ps-kpis {
       flex: none;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 7px;
     }
     .ps-kpi {
-      padding: 10px 12px;
+      padding: 8px 10px;
       border-radius: 12px;
       background: var(--card);
       border: 1px solid var(--line);
       display: grid;
-      gap: 2px;
+      gap: 1px;
     }
-    .ps-kpi strong { font: 800 24px/1.05 var(--font-display); }
-    .ps-kpi small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-dim); }
+    .ps-kpi strong { font: 800 22px/1.05 var(--font-display); }
+    .ps-kpi small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-dim); }
     .ps-card {
-      flex: none;
+      flex: 1 1 0;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
       border-radius: 14px;
       background: var(--card);
       border: 1px solid var(--line);
       overflow: hidden;
     }
-    .ps-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .ps-table-wrap {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
     .ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .ps-table th, .ps-table td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); text-align: center; white-space: nowrap; }
-    .ps-table th:nth-child(2), .ps-table td:nth-child(2) { text-align: left; white-space: normal; min-width: 170px; }
-    .ps-table th { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-dim); background: var(--field); user-select: none; }
+    .ps-table th, .ps-table td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: center; white-space: nowrap; }
+    .ps-table th:nth-child(2), .ps-table td:nth-child(2) { text-align: left; white-space: normal; min-width: 190px; }
+    .ps-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--fg-dim);
+      background: var(--field);
+      user-select: none;
+      box-shadow: 0 1px 0 var(--line);
+    }
     .ps-table th[data-ps-sort] { cursor: pointer; transition: color .12s, background .12s; }
     .ps-table th[data-ps-sort]:hover { color: var(--fg); background: color-mix(in srgb, var(--teal) 10%, var(--field)); }
     .ps-table th[data-ps-sort].is-sorted { color: var(--teal); background: color-mix(in srgb, var(--teal) 14%, var(--field)); }
     .ps-sort-arr { margin-left: 3px; font-size: 9px; opacity: .9; }
+    @media (max-width: 820px) {
+      .ps-wrap { overflow-y: auto; }
+      .ps-frozen { max-height: none; overflow: visible; }
+      .ps-card { flex: none; min-height: 0; overflow: visible; }
+      .ps-table-wrap { overflow-x: auto; overflow-y: visible; }
+    }
     .ps-row { cursor: pointer; transition: background .12s; }
     .ps-row:hover { background: color-mix(in srgb, var(--teal) 8%, transparent); }
     .ps-row.is-open { background: color-mix(in srgb, var(--teal) 12%, transparent); }
@@ -1889,27 +1957,29 @@
 
     <!-- Tournament Player Match Data Tab -->
     <div class="wrap ps-wrap" id="view-players" hidden>
-      <div class="ps-bar">
-        <select class="input ps-sel" id="ps-tournament" aria-label="Select tournament"></select>
-        <select class="input ps-team" id="ps-team" aria-label="Filter by team">
-          <option value="">All teams</option>
-        </select>
-        <input class="input ps-search" id="ps-search" type="search" placeholder="Search player or #…">
-        <select class="input ps-sort" id="ps-sort" aria-label="Sort players">
-          <option value="goals">Sort: Goals</option>
-          <option value="assists">Sort: Assists</option>
-          <option value="saves">Sort: GK Saves</option>
-          <option value="fouls">Sort: Fouls</option>
-          <option value="yellow">Sort: Yellow cards</option>
-          <option value="red">Sort: Red cards</option>
-          <option value="penGoals">Sort: Pen Goals</option>
-          <option value="matches">Sort: Matches</option>
-          <option value="num">Sort: Jersey #</option>
-          <option value="name">Sort: Name</option>
-        </select>
+      <div class="ps-frozen">
+        <div class="ps-bar">
+          <select class="input ps-sel" id="ps-tournament" aria-label="Select tournament"></select>
+          <select class="input ps-team" id="ps-team" aria-label="Filter by team">
+            <option value="">All teams</option>
+          </select>
+          <input class="input ps-search" id="ps-search" type="search" placeholder="Search player or #…">
+          <select class="input ps-sort" id="ps-sort" aria-label="Sort players">
+            <option value="goals">Sort: Goals</option>
+            <option value="assists">Sort: Assists</option>
+            <option value="saves">Sort: GK Saves</option>
+            <option value="fouls">Sort: Fouls</option>
+            <option value="yellow">Sort: Yellow cards</option>
+            <option value="red">Sort: Red cards</option>
+            <option value="penGoals">Sort: Pen Goals</option>
+            <option value="matches">Sort: Matches</option>
+            <option value="num">Sort: Jersey #</option>
+            <option value="name">Sort: Name</option>
+          </select>
+        </div>
+        <div class="ps-kpis" id="ps-kpis"></div>
+        <div class="ai-box" id="ps-ai-box"></div>
       </div>
-      <div class="ps-kpis" id="ps-kpis"></div>
-      <div class="ai-box" id="ps-ai-box"></div>
       <div class="ps-card">
         <div class="ps-table-wrap" id="ps-table-wrap"></div>
       </div>
@@ -2073,6 +2143,7 @@
             home: {
               name: 'City Futsal',
               color: '#3d8a89',
+              logo: '',
               score: 0,
               fouls: 0,
               gk: '',
@@ -2083,6 +2154,7 @@
             away: {
               name: 'United Futsal',
               color: '#2f6aa8',
+              logo: '',
               score: 0,
               fouls: 0,
               gk: '',
@@ -2114,9 +2186,18 @@
       }
 
       const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const CLIENT_ID = uid();
       const pad2 = n => String(Math.max(0, Math.floor(n))).padStart(2, '0');
       const fmtClock = sec => `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
       const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const pAvatarHtml = (photo, name, sm = false) => {
+        const init = (String(name || '?').trim().charAt(0) || '?').toUpperCase();
+        return `<span class="p-av${sm ? ' sm' : ''}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy">` : esc(init)}</span>`;
+      };
+      const teamLogoHtml = (logo, name, sm = false) => {
+        const init = (String(name || 'T').trim().slice(0, 2) || 'T').toUpperCase();
+        return `<span class="team-logo${sm ? ' sm' : ''}">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy">` : esc(init)}</span>`;
+      };
 
       let toastTimer = null;
       function toast(msg) {
@@ -3178,7 +3259,7 @@
         container.style.setProperty('--tc', t.color || '#3d8a89');
         container.innerHTML = `
           <div class="tp-head">
-            <input class="color-dot" type="color" value="${esc(t.color)}" data-tcolor aria-label="${roleLabel} team color" ${locked ? 'disabled' : ''}>
+            ${t.logo ? teamLogoHtml(t.logo, t.name) : `<input class="color-dot" type="color" value="${esc(t.color)}" data-tcolor aria-label="${roleLabel} team color" ${locked ? 'disabled' : ''}>`}
             <input class="tp-name-input" type="text" maxlength="36" value="${esc(t.name)}" data-tname aria-label="${roleLabel} team name" ${locked ? 'disabled' : ''}>
             ${activeSuspCount ? `<span class="tag t-rose" title="Playing short-handed due to red card">${onCourt} on court</span>` : ''}
             <span class="side-badge">${roleLabel}</span>
@@ -3228,7 +3309,8 @@
           t.name = e.target.value.trim() || (teamKey === 'home' ? 'City Futsal' : 'United Futsal');
           saveState(); render();
         });
-        container.querySelector('[data-tcolor]').addEventListener('input', e => {
+        const colInp = container.querySelector('[data-tcolor]');
+        if (colInp) colInp.addEventListener('input', e => {
           if (guardEdit()) { e.target.value = t.color; return; }
           t.color = e.target.value;
           container.style.setProperty('--tc', t.color);
@@ -3270,6 +3352,7 @@
         const t = state.teams[teamKey];
         const locked = isMatchLocked();
         const officials = t.officials || [];
+        container.style.setProperty('--tc', t.color || '#3d8a89');
         const rows = t.players.map(p => {
           const badges = [];
           if (p.goals) badges.push(`⚽${p.goals}`);
@@ -3282,6 +3365,7 @@
           return `
             <li class="player-row ${p.red ? 'sent-off' : ''}">
               <span class="p-num">${esc(p.num || '–')}</span>
+              ${pAvatarHtml(p.photo, p.name)}
               <span class="p-name">
                 <b>${esc(p.name)}${isActiveGk ? '<span class="gk-tag">GK</span>' : ''}</b>
                 ${badges.length ? `<span class="p-badges">${badges.join(' ')}</span>` : ''}
@@ -3317,9 +3401,12 @@
 
         container.innerHTML = `
           <div class="deck-head">
-            <div>
-              <p class="kicker">PLAYERS, OFFICIALS &amp; CARDS</p>
-              <h3>${esc(t.name)} squad</h3>
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              ${t.logo ? teamLogoHtml(t.logo, t.name, true) : ''}
+              <div style="min-width:0;">
+                <p class="kicker">PLAYERS, OFFICIALS &amp; CARDS</p>
+                <h3>${esc(t.name)} squad</h3>
+              </div>
             </div>
             ${state.linked ? `<span class="tag t-green" style="font-size:10px;">Synced · ${t.players.length}${officials.length ? ' + ' + officials.length : ''}</span>` : ''}
           </div>
@@ -4079,12 +4166,17 @@
       function scheduleCloudSync() {
         if (!state.linked || !canPushCloud()) return;
         clearTimeout(cloud.syncTimer);
-        cloud.syncTimer = setTimeout(pushMatchToMainApp, 350);
+        cloud.syncTimer = null;
+        cloud.syncTimer = setTimeout(() => {
+          cloud.syncTimer = null;
+          pushMatchToMainApp();
+        }, 350);
       }
 
       async function pushMatchToMainApp(force = false) {
         if (!state.linked || !canPushCloud()) return false;
         clearTimeout(cloud.syncTimer);
+        cloud.syncTimer = null;
         const t = cloud.tournaments.find(x => x.id === state.linked.tournamentId);
         if (!t) return false;
         const copy = JSON.parse(JSON.stringify(t));
@@ -4147,6 +4239,7 @@
         state.teams.home.players.forEach(p => { if (p.fouls) pfHome[p.name] = p.fouls; if (p.saves) psHome[p.name] = p.saves; });
         state.teams.away.players.forEach(p => { if (p.fouls) pfAway[p.name] = p.fouls; if (p.saves) psAway[p.name] = p.saves; });
         m.ref = {
+          by: CLIENT_ID,
           status: state.status,
           period: state.period,
           halfMinutes: state.halfMinutes,
@@ -4263,10 +4356,12 @@
           const rCount = srcCards ? srcCards.filter(c => String(c.team) === String(teamId) && c.player === name && c.c === 'r').length : (prev ? prev.red : 0);
           const fCount = playerFoulsMap && playerFoulsMap[name] != null ? Number(playerFoulsMap[name]) || 0 : (prev ? (prev.fouls || 0) : 0);
           const sCount = playerSavesMap && playerSavesMap[name] != null ? Number(playerSavesMap[name]) || 0 : (prev ? (prev.saves || 0) : 0);
+          const photo = (!isStr && (item.photo || item.img || item.avatar)) || (prev && prev.photo) || '';
           return {
             id,
             num: numVal !== '' && numVal != null ? String(numVal) : '',
             name,
+            photo,
             goals: gCount,
             assists: aCount,
             saves: sCount,
@@ -4310,6 +4405,17 @@
         if (!t) return;
         const m = (t.matches || []).find(x => x.id === state.linked.matchId);
         if (!m) return;
+
+        // Multi-device live sync: if another Admin/Manager updated this match in Firestore, apply the full live match state here!
+        const incomingSig = JSON.stringify([t.status, m]);
+        const hasPendingLocalWrite = cloud.syncing || !!cloud.syncTimer;
+        const fromOtherClient = !(m.ref && m.ref.by === CLIENT_ID);
+        if (!hasPendingLocalWrite && fromOtherClient && incomingSig !== cloud.lastSig) {
+          loadMatchFromTournament(t, m, true);
+          cloud.lastSig = incomingSig;
+          return;
+        }
+
         const homeTeam = (t.squads || []).find(s => String(s.id) === String(m.home));
         const awayTeam = (t.squads || []).find(s => String(s.id) === String(m.away));
         let changed = false;
@@ -4317,10 +4423,11 @@
           if (!team) return;
           const synced = extractSquadPlayers(team, tid, null, null, state.teams[tk].players);
           const syncedOff = extractSquadOfficials(team, tid, null, state.teams[tk].officials);
-          const prevSig = JSON.stringify([state.teams[tk].players.map(p => [p.id, p.num, p.name, p.fromMain]), (state.teams[tk].officials || []).map(o => [o.id, o.role, o.name])]);
-          const nextSig = JSON.stringify([synced.map(p => [p.id, p.num, p.name, p.fromMain]), syncedOff.map(o => [o.id, o.role, o.name])]);
+          const prevSig = JSON.stringify([state.teams[tk].logo || '', state.teams[tk].players.map(p => [p.id, p.num, p.name, p.photo || '', p.fromMain]), (state.teams[tk].officials || []).map(o => [o.id, o.role, o.name])]);
+          const nextSig = JSON.stringify([team.logo || '', synced.map(p => [p.id, p.num, p.name, p.photo || '', p.fromMain]), syncedOff.map(o => [o.id, o.role, o.name])]);
           if (prevSig !== nextSig || state.teams[tk].name !== team.name) {
             state.teams[tk].name = team.name;
+            state.teams[tk].logo = team.logo || '';
             if (team.c1) state.teams[tk].color = team.c1;
             state.teams[tk].players = synced;
             state.teams[tk].officials = syncedOff;
@@ -4333,7 +4440,7 @@
         }
       }
 
-      function loadMatchFromTournament(t, m) {
+      function loadMatchFromTournament(t, m, silent = false) {
         const homeTeam = (t.squads || []).find(s => String(s.id) === String(m.home));
         const awayTeam = (t.squads || []).find(s => String(s.id) === String(m.away));
         if (!homeTeam || !awayTeam) {
@@ -4417,6 +4524,7 @@
         fresh.teams.home = {
           name: homeTeam.name,
           color: homeTeam.c1 || '#3d8a89',
+          logo: homeTeam.logo || '',
           score: isPlayed ? m.hs : (m.lh || 0),
           fouls: (ref && ref.fouls && ref.fouls.h != null) ? ref.fouls.h : ((m.fouls && m.fouls.h) || 0),
           gk: (ref && ref.gk && ref.gk.h) || '',
@@ -4427,6 +4535,7 @@
         fresh.teams.away = {
           name: awayTeam.name,
           color: awayTeam.c1 || '#2f6aa8',
+          logo: awayTeam.logo || '',
           score: isPlayed ? m.as : (m.la || 0),
           fouls: (ref && ref.fouls && ref.fouls.a != null) ? ref.fouls.a : ((m.fouls && m.fouls.a) || 0),
           gk: (ref && ref.gk && ref.gk.a) || '',
@@ -4437,7 +4546,7 @@
         fresh.events = restoredEvents;
 
         state = fresh;
-        cloud.lastSig = null;
+        cloud.lastSig = JSON.stringify([t.status, m]);
         if (state.clockRunning && state.tickAt && Date.now() - state.tickAt < 3 * 3600 * 1000) {
           lastTick = state.tickAt;
           clockLoop();
@@ -4448,15 +4557,17 @@
         const txt = document.querySelector('#save-pill .save-txt');
         if (txt) txt.textContent = 'Saved to cloud';
         // Keep the address on this match, so a refresh reloads directly from cloud
-        try {
-          const u = new URL(location.href);
-          u.searchParams.set('t', t.id); u.searchParams.set('m', m.id);
-          history.replaceState(null, '', u.pathname + u.search + u.hash);
-        } catch (e) {}
+        if (!silent) {
+          try {
+            const u = new URL(location.href);
+            u.searchParams.set('t', t.id); u.searchParams.set('m', m.id);
+            history.replaceState(null, '', u.pathname + u.search + u.hash);
+          } catch (e) {}
+          connectModal.hidden = true;
+          toast(`Loaded Match ${matchNo}: ${homeTeam.name} vs ${awayTeam.name}`);
+        }
         render();
         updateSyncPill();
-        connectModal.hidden = true;
-        toast(`Loaded Match ${matchNo}: ${homeTeam.name} vs ${awayTeam.name}`);
       }
 
       function renderConnectModal() {
@@ -4814,7 +4925,7 @@
         // Seed map with all registered players & officials from squads
         const people = new Map();
         const keyFor = (teamId, name) => `${String(teamId)}|${String(name || '').trim().toLowerCase()}`;
-        const ensurePerson = (teamId, name, num = '', role = '') => {
+        const ensurePerson = (teamId, name, num = '', role = '', photo = '') => {
           const cleanName = String(name || '').trim();
           if (!cleanName) return null;
           const k = keyFor(teamId, cleanName);
@@ -4825,8 +4936,10 @@
               teamId: String(teamId),
               teamName: sq ? sq.name : 'Team',
               teamColor: (sq && sq.c1) || '#3d8a89',
+              teamLogo: (sq && sq.logo) || '',
               num: num !== '' && num != null ? String(num) : '',
               name: cleanName,
+              photo: photo || '',
               role: role || '',
               goals: 0,
               assists: 0,
@@ -4840,6 +4953,8 @@
               matchIds: new Set(),
               matches: []
             });
+          } else if (photo && !people.get(k).photo) {
+            people.get(k).photo = photo;
           }
           return people.get(k);
         };
@@ -4849,13 +4964,14 @@
             const isStr = typeof p === 'string';
             const nm = isStr ? p : (p && (p.name || p.player || p.fullName) || '');
             const num = isStr ? '' : (p.number != null ? p.number : (p.num != null ? p.num : ''));
-            ensurePerson(sq.id, nm, num, '');
+            const ph = isStr ? '' : (p.photo || p.img || p.avatar || '');
+            ensurePerson(sq.id, nm, num, '', ph);
           });
           (sq.officials || []).forEach(o => {
             const isStr = typeof o === 'string';
             const nm = isStr ? o : (o && (o.name || o.fullName) || '');
             const role = isStr ? 'Official' : (o.role || 'Official');
-            ensurePerson(sq.id, nm, '', role);
+            ensurePerson(sq.id, nm, '', role, '');
           });
         });
 
@@ -5172,11 +5288,14 @@
                   </tr>` : '';
                 return `
                   <tr class="ps-row ${isOpen ? 'is-open' : ''}" data-ps-key="${esc(r.key)}">
-                    <td>${r.role ? `<span class="off-role">${esc(r.role)}</span>` : esc(r.num || '–')}</td>
+                    <td>${r.role ? `<span class="off-role">${esc(r.role)}</span>` : `<span class="p-num" style="margin:0 auto;">${esc(r.num || '–')}</span>`}</td>
                     <td>
-                      <div class="ps-pname">
-                        <b>${esc(r.name)}</b>
-                        <small><i class="ps-dot" style="background:${esc(r.teamColor)}"></i>${esc(r.teamName)}</small>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${pAvatarHtml(r.photo, r.name, true)}
+                        <div class="ps-pname">
+                          <b>${esc(r.name)}</b>
+                          <small>${r.teamLogo ? `<img src="${esc(r.teamLogo)}" alt="" style="width:14px;height:14px;object-fit:contain;border-radius:3px;background:#fff;">` : `<i class="ps-dot" style="background:${esc(r.teamColor)}"></i>`}${esc(r.teamName)}</small>
+                        </div>
                       </div>
                     </td>
                     <td>${r.matchIds.size}</td>
