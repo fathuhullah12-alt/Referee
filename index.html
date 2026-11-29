@@ -2075,6 +2075,7 @@
           <select class="input ps-sort" id="ps-sort" aria-label="Sort players">
             <option value="goals">Sort: Goals</option>
             <option value="assists">Sort: Assists</option>
+            <option value="judgePts">Sort: Judge 3-2-1</option>
             <option value="saves">Sort: GK Saves</option>
             <option value="fouls">Sort: Fouls</option>
             <option value="yellow">Sort: Yellow cards</option>
@@ -2261,6 +2262,7 @@
           shootout: {
             kicks: [] // { id, team: 'home'|'away', scored: true|false }
           },
+          votes: { first: null, second: null, third: null }, // Match-by-match Judge 3-2-1 votes (first = POTM)
           teams: {
             home: {
               name: 'City Futsal',
@@ -3681,13 +3683,19 @@
         toast(`+${m} min added time (${state.period})`);
       }
 
-      function completeMatch() {
+      function finalizeCompleteMatch() {
         state.status = 'done';
         state.clockRunning = false;
         state.addedTime = 0;
         const so = shootoutStats();
         const penNote = state.shootout.kicks.length && isDraw() ? ` (Pens ${so.hScore}–${so.aScore})` : '';
         addEvent('home', 'info', 'Match completed', `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name}${penNote}`);
+        const v = state.votes || {};
+        const vBits = [];
+        if (v.first && v.first.player) vBits.push(`🥇 ${v.first.player} (3pts · POTM)`);
+        if (v.second && v.second.player) vBits.push(`🥈 ${v.second.player} (2pts)`);
+        if (v.third && v.third.player) vBits.push(`🥉 ${v.third.player} (1pt)`);
+        if (vBits.length) addEvent(v.first ? v.first.team : 'home', 'info', 'Judge 3-2-1 Votes & POTM', vBits.join(' · '), v.first ? v.first.player : '');
         playBuzzer(900, 380);
         saveState(true);
         render();
@@ -3698,6 +3706,89 @@
         } else {
           toast('Match marked completed!');
         }
+      }
+
+      function completeMatch() {
+        const homeOpts = (state.teams.home.players || []).map(p => {
+          const stat = [p.goals ? `⚽${p.goals}` : '', p.assists ? `🅰️${p.assists}` : '', p.saves ? `🧤${p.saves}` : ''].filter(Boolean).join(' ');
+          const val = `home|${p.name}`;
+          return `<option value="${esc(val)}">${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}${stat ? ' (' + stat + ')' : ''}</option>`;
+        }).join('');
+        const awayOpts = (state.teams.away.players || []).map(p => {
+          const stat = [p.goals ? `⚽${p.goals}` : '', p.assists ? `🅰️${p.assists}` : '', p.saves ? `🧤${p.saves}` : ''].filter(Boolean).join(' ');
+          const val = `away|${p.name}`;
+          return `<option value="${esc(val)}">${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}${stat ? ' (' + stat + ')' : ''}</option>`;
+        }).join('');
+        const allOptions = `
+          <option value="">— Select player (optional) —</option>
+          ${homeOpts ? `<optgroup label="${esc(state.teams.home.name)}">${homeOpts}</optgroup>` : ''}
+          ${awayOpts ? `<optgroup label="${esc(state.teams.away.name)}">${awayOpts}</optgroup>` : ''}
+        `;
+        const cur = state.votes || { first: null, second: null, third: null };
+        const encV = x => (x && x.team && x.player) ? `${x.team}|${x.player}` : '';
+        const decV = val => {
+          if (!val) return null;
+          const idx = val.indexOf('|');
+          if (idx < 0) return null;
+          return { team: val.slice(0, idx), player: val.slice(idx + 1) };
+        };
+        const so = shootoutStats();
+
+        openModal(
+          'Mark Match Completed · Judge 3-2-1 Votes',
+          `<div style="padding:8px 12px;border-radius:10px;background:var(--field);border:1px solid var(--line-soft);text-align:center;">
+             <div style="font:800 18px/1.1 var(--font-display);text-transform:uppercase;">${esc(state.teams.home.name)} ${state.teams.home.score} – ${state.teams.away.score} ${esc(state.teams.away.name)}</div>
+             ${state.shootout.kicks.length && isDraw() ? `<small style="color:var(--amber-fg);font-weight:700;">Penalties: ${so.hScore} – ${so.aScore}</small>` : ''}
+           </div>
+           <p style="margin:0;color:var(--fg-muted);font-size:12.5px;">Award match <b>3-2-1 Judge Votes</b> (1st = Player of the Match, synced to main app) to capture defense, passing &amp; work rate for King of the Tournament.</p>
+           <label style="display:grid;gap:4px;">
+             <span class="kicker" style="color:var(--amber-fg);">🥇 1st · Player of the Match (+3 pts)</span>
+             <select class="input" id="mv-1">${allOptions}</select>
+           </label>
+           <label style="display:grid;gap:4px;">
+             <span class="kicker">🥈 2nd Best Player (+2 pts)</span>
+             <select class="input" id="mv-2">${allOptions}</select>
+           </label>
+           <label style="display:grid;gap:4px;">
+             <span class="kicker">🥉 3rd Best Player (+1 pt)</span>
+             <select class="input" id="mv-3">${allOptions}</select>
+           </label>`,
+          (body, acts) => {
+            const s1 = body.querySelector('#mv-1');
+            const s2 = body.querySelector('#mv-2');
+            const s3 = body.querySelector('#mv-3');
+            s1.value = encV(cur.first);
+            s2.value = encV(cur.second);
+            s3.value = encV(cur.third);
+            const dedupe = changed => {
+              const v = changed.value;
+              if (!v) return;
+              [s1, s2, s3].forEach(el => { if (el !== changed && el.value === v) el.value = ''; });
+            };
+            [s1, s2, s3].forEach(el => el.addEventListener('change', () => dedupe(el)));
+
+            const skipBtn = document.createElement('button');
+            skipBtn.className = 'btn btn-ghost btn-sm';
+            skipBtn.type = 'button';
+            skipBtn.textContent = 'Complete without votes';
+            skipBtn.addEventListener('click', () => {
+              actionModal.hidden = true;
+              finalizeCompleteMatch();
+            });
+            acts.appendChild(skipBtn);
+
+            const okBtn = document.createElement('button');
+            okBtn.className = 'btn btn-sm';
+            okBtn.type = 'button';
+            okBtn.textContent = 'Save Votes & Complete';
+            okBtn.addEventListener('click', () => {
+              state.votes = { first: decV(s1.value), second: decV(s2.value), third: decV(s3.value) };
+              actionModal.hidden = true;
+              finalizeCompleteMatch();
+            });
+            acts.appendChild(okBtn);
+          }
+        );
       }
 
       function renderClockAndTimers() {
@@ -4431,6 +4522,11 @@
               id: k.id || uid(), team: k.team || 'home', scored: !!k.scored, player: k.player || ''
             }))
           },
+          votes: {
+            first: (state.votes && state.votes.first) ? { team: state.votes.first.team, player: state.votes.first.player } : null,
+            second: (state.votes && state.votes.second) ? { team: state.votes.second.team, player: state.votes.second.player } : null,
+            third: (state.votes && state.votes.third) ? { team: state.votes.third.team, player: state.votes.third.player } : null
+          },
           events: (state.events || []).map(e => ({
             id: e.id || uid(), period: e.period || '1st Half', clock: e.clock || '00:00', min: e.min || 1,
             team: e.team || 'home', type: e.type || 'info', label: e.label || '', detail: e.detail || '',
@@ -4438,7 +4534,7 @@
           }))
         };
 
-        // Full-time / completed result -> marks match completed in main app & updates Standings, Top Scorers & Cards
+        // Full-time / completed result -> marks match completed in main app & updates Standings, Top Scorers, POTM & Cards
         if (state.status === 'done') {
           m.hs = Number(state.teams.home.score) || 0;
           m.as = Number(state.teams.away.score) || 0;
@@ -4453,6 +4549,9 @@
             return o;
           });
           m.cards = cardsArr.map(c => ({ team: c.team, player: c.player, c: c.c }));
+          if (state.votes && state.votes.first && state.votes.first.player) {
+            m.potm = { team: teamIdFor(state.votes.first.team), player: state.votes.first.player };
+          }
           if (!m.doneAt) m.doneAt = Date.now();
           if (!copy.status || copy.status === 'upcoming') copy.status = 'live';
 
@@ -4699,6 +4798,12 @@
         fresh.shootout = (ref && ref.shootout && Array.isArray(ref.shootout.kicks))
           ? { kicks: ref.shootout.kicks.map(k => ({ id: k.id, team: k.team, scored: !!k.scored, player: k.player || '' })) }
           : { kicks: [] };
+        const fallbackPotm = (m.potm && m.potm.player)
+          ? { team: String(m.potm.team) === String(m.away) ? 'away' : 'home', player: m.potm.player }
+          : null;
+        fresh.votes = (ref && ref.votes)
+          ? { first: ref.votes.first || fallbackPotm, second: ref.votes.second || null, third: ref.votes.third || null }
+          : { first: fallbackPotm, second: null, third: null };
         fresh.linked = {
           tournamentId: t.id,
           tournamentName: t.name,
@@ -5274,6 +5379,8 @@
               assists: 0,
               saves: 0,
               potm: 0,
+              judgePts: 0,
+              koImpact: 0,
               playedGk: 0,
               gkConceded: 0,
               fouls: 0,
@@ -5338,7 +5445,7 @@
                 status: mStatus,
                 opp: isHome ? aName : hName,
                 score: isHome ? `${hs}–${as}` : `${as}–${hs}`,
-                goals: 0, assists: 0, saves: 0, fouls: 0, yellow: 0, red: 0, penGoals: 0
+                goals: 0, assists: 0, saves: 0, fouls: 0, yellow: 0, red: 0, penGoals: 0, voteRank: 0
               });
             }
             return perMatch.get(p.key);
@@ -5348,10 +5455,10 @@
           const srcGoals = isPlayed ? (m.goals || []) : (m.lgoals || []);
           srcGoals.forEach(g => {
             const r = getRec(g.team, g.player);
-            if (r) { r.goals++; r.p.goals++; totalGoals++; }
+            if (r) { r.goals++; r.p.goals++; if (m.ko) r.p.koImpact += 2; totalGoals++; }
             if (g.assist) {
               const ra = getRec(g.team, g.assist);
-              if (ra) { ra.assists++; ra.p.assists++; }
+              if (ra) { ra.assists++; ra.p.assists++; if (m.ko) ra.p.koImpact += 1.5; }
             }
           });
 
@@ -5409,14 +5516,36 @@
               if (!k.scored || !k.player) return;
               const tid = k.team === 'away' ? m.away : m.home;
               const r = getRec(tid, k.player);
-              if (r) { r.penGoals++; r.p.penGoals++; }
+              if (r) { r.penGoals++; r.p.penGoals++; if (m.ko) r.p.koImpact += 1; }
             });
           }
 
-          // Player of the Match (POTM) award from match data
-          if (m.potm && m.potm.team && m.potm.player) {
+          // Match-by-Match Judge 3-2-1 Votes (1st = POTM +3, 2nd +2, 3rd +1)
+          const votes = (m.ref && m.ref.votes) || null;
+          let hadFirstVote = false;
+          if (votes) {
+            [['first', 3, 1], ['second', 2, 2], ['third', 1, 3]].forEach(([slot, pts, rank]) => {
+              const v = votes[slot];
+              if (!v || !v.player) return;
+              const tid = v.team === 'away' ? m.away : m.home;
+              const rv = getRec(tid, v.player);
+              if (rv) {
+                rv.voteRank = rank;
+                rv.p.judgePts += pts;
+                if (rank === 1) { rv.p.potm++; hadFirstVote = true; }
+                if (m.ko) rv.p.koImpact += pts;
+              }
+            });
+          }
+          // Fallback to main app POTM if match didn't have 3-2-1 votes stored
+          if (!hadFirstVote && m.potm && m.potm.team && m.potm.player) {
             const rp = getRec(m.potm.team, m.potm.player);
-            if (rp) rp.p.potm++;
+            if (rp) {
+              rp.voteRank = 1;
+              rp.p.potm++;
+              rp.p.judgePts += 3;
+              if (m.ko) rp.p.koImpact += 3;
+            }
           }
 
           perMatch.forEach(rec => {
@@ -5425,16 +5554,18 @@
           });
         });
 
-        // ===== AI Best 5 Selection & Scouting Breakdown (1 GK + 4 Outfield Players) =====
+        // ===== Awards & AI Best 5 Breakdown (Separated: Best GK Golden Glove vs King of the Tournament) =====
         if (aiEl) {
           const allPlayers = Array.from(people.values()).filter(p => !p.role);
+          const isPrimaryGk = p => p.playedGk > 0 && p.saves >= (p.goals + p.assists);
+
           const gkCandidates = allPlayers
             .filter(p => p.saves > 0 || p.playedGk > 0)
             .map(p => {
               const mCnt = Math.max(1, p.playedGk || p.matchIds.size);
               const savesPerM = p.saves / mCnt;
               const concededPerM = p.gkConceded / mCnt;
-              const score = +(p.saves * 3.0 + savesPerM * 2.0 + p.goals * 2.5 + p.assists * 2.0 - concededPerM * 0.9 - p.fouls * 0.3 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
+              const score = +(p.saves * 3.0 + savesPerM * 2.0 + p.judgePts * 3.0 + p.goals * 2.5 + p.assists * 2.0 - concededPerM * 0.9 - p.fouls * 0.3 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
               return { p, score, savesPerM: savesPerM.toFixed(1) };
             })
             .sort((a, b) => b.score - a.score || b.p.saves - a.p.saves);
@@ -5443,36 +5574,34 @@
           const gkRunnerUp = gkCandidates[1] || null;
 
           const outfieldCandidates = allPlayers
-            .filter(p => (!bestGk || p.key !== bestGk.p.key) && (p.goals > 0 || p.assists > 0 || p.penGoals > 0 || p.matchIds.size > 0))
+            .filter(p => (!bestGk || p.key !== bestGk.p.key) && (p.judgePts > 0 || p.goals > 0 || p.assists > 0 || p.penGoals > 0 || p.matchIds.size > 0))
             .map(p => {
-              const score = +(p.goals * 4.0 + p.assists * 3.0 + p.penGoals * 1.5 + p.saves * 1.5 + p.matchIds.size * 1.0 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
+              const score = +(p.judgePts * 4.5 + p.goals * 3.5 + p.assists * 2.5 + p.koImpact * 1.5 + p.penGoals * 1.5 + p.matchIds.size * 0.8 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
               const notes = [];
+              if (p.potm > 0) notes.push(`${p.potm}× POTM`);
+              if (p.judgePts > 0) notes.push(`${p.judgePts} judge pts`);
               if (p.goals >= 3) notes.push('Clinical scorer');
               else if (p.goals > 0) notes.push(`${p.goals} goal${p.goals > 1 ? 's' : ''}`);
               if (p.assists >= 2) notes.push('Key playmaker');
               else if (p.assists > 0) notes.push(`${p.assists} assist${p.assists > 1 ? 's' : ''}`);
-              if (p.penGoals > 0) notes.push(`${p.penGoals} shootout goal${p.penGoals > 1 ? 's' : ''}`);
-              if (p.saves > 0) notes.push(`Flying GK (${p.saves} saves)`);
+              if (p.koImpact > 0) notes.push('Knockout impact');
               if (p.yellow === 0 && p.red === 0 && p.fouls <= 2) notes.push('Clean discipline');
-              if (p.red > 0) notes.push('Red card penalty applied');
               return { p, score, note: notes.join(' · ') || 'Active squad contributor' };
             })
-            .sort((a, b) => b.score - a.score || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
+            .sort((a, b) => b.score - a.score || b.p.judgePts - a.p.judgePts || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
 
           const best4 = outfieldCandidates.slice(0, 4);
           const runnersUp = outfieldCandidates.slice(4, 6);
 
-          // 👑 King of the Tournament: balanced all-round score (POTM + Goals + Assists + normalized GK impact + Discipline)
-          // GK saves are normalized & capped so high save volume doesn't unfairly dwarf outfield players whose passes/tackles aren't logged
+          // 👑 King of the Tournament: Outfield/Overall MVP weighted by Judge 3-2-1 Votes + Goals/Assists + Knockout Impact
+          // Dedicated GKs compete separately for Best Goalkeeper (Golden Glove)
           const kingPool = allPlayers
-            .filter(p => p.potm > 0 || p.goals > 0 || p.assists > 0 || p.saves > 0 || p.penGoals > 0 || p.matchIds.size > 0)
+            .filter(p => !isPrimaryGk(p) && (p.judgePts > 0 || p.goals > 0 || p.assists > 0 || p.penGoals > 0 || p.matchIds.size > 0))
             .map(p => {
-              const gkGames = Math.max(1, p.playedGk || 1);
-              const gkImpact = p.saves > 0 ? Math.max(0, Math.min(10, p.saves * 0.55) - (p.gkConceded / gkGames) * 0.8) : 0;
-              const allRound = +(p.potm * 8.0 + p.goals * 4.0 + p.assists * 3.0 + gkImpact + p.penGoals * 1.5 + p.matchIds.size * 1.0 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
+              const allRound = +(p.judgePts * 5.0 + p.goals * 3.5 + p.assists * 2.5 + p.koImpact * 2.0 + p.penGoals * 1.5 + p.matchIds.size * 0.8 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
               return { p, score: allRound };
             })
-            .sort((a, b) => b.score - a.score || b.p.potm - a.p.potm || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
+            .sort((a, b) => b.score - a.score || b.p.judgePts - a.p.judgePts || b.p.potm - a.p.potm || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
           const king = kingPool[0] || null;
 
           // ⚽ Top Scorer: Goals + Assists (show ALL tied players if 1 or more share the exact same top Goals & Assists)
@@ -5498,7 +5627,7 @@
               <div class="award-card is-king">
                 <div class="award-top">
                   <span>👑 King of the Tournament</span>
-                  <span>${king ? `All-Round ${king.score}` : 'Waiting for data'}</span>
+                  <span>${king ? `MVP ${king.score}` : 'Waiting for data'}</span>
                 </div>
                 ${king ? `
                   <div class="award-who">
@@ -5507,11 +5636,30 @@
                       <b>${king.p.num ? '#' + esc(king.p.num) + ' ' : ''}${esc(king.p.name)}</b>
                       <small>
                         ${king.p.teamLogo ? `<img src="${esc(king.p.teamLogo)}" alt="" style="width:14px;height:14px;object-fit:contain;border-radius:3px;background:#fff;">` : `<i class="ps-dot" style="background:${esc(king.p.teamColor)}"></i>`}
-                        ${esc(king.p.teamName)} · ⚽${king.p.goals} 🅰️${king.p.assists} 🧤${king.p.saves} · ${king.p.matchIds.size}M · 🟨${king.p.yellow} 🟥${king.p.red}
+                        ${esc(king.p.teamName)} · 🏅${king.p.judgePts}pts (${king.p.potm} POTM) · ⚽${king.p.goals} 🅰️${king.p.assists} · 🟨${king.p.yellow} 🟥${king.p.red}
                       </small>
                     </div>
-                  </div>` : `<small style="color:var(--fg-muted);">Record match stats to calculate the best all-round player of the tournament.</small>`}
-                <div class="award-note">ℹ️ Chosen as the best overall player across all aspects using <b>only provided match data</b>.</div>
+                  </div>` : `<small style="color:var(--fg-muted);">Record match stats &amp; 3-2-1 Judge Votes on completion to pick the King of the Tournament.</small>`}
+                <div class="award-note">ℹ️ Weighted by <b>Match 3-2-1 Judge Votes</b>, Goals/Assists &amp; Knockout impact using provided data (GKs compete separately for Golden Glove).</div>
+              </div>
+
+              <div class="award-card is-scorer">
+                <div class="award-top">
+                  <span>🧤 Best Goalkeeper (Golden Glove)</span>
+                  <span>${bestGk ? `Rating ${bestGk.score}` : 'Waiting for GK data'}</span>
+                </div>
+                ${bestGk ? `
+                  <div class="award-who">
+                    ${pAvatarHtml(bestGk.p.photo, bestGk.p.name)}
+                    <div>
+                      <b>${bestGk.p.num ? '#' + esc(bestGk.p.num) + ' ' : ''}${esc(bestGk.p.name)}</b>
+                      <small>
+                        ${bestGk.p.teamLogo ? `<img src="${esc(bestGk.p.teamLogo)}" alt="" style="width:14px;height:14px;object-fit:contain;border-radius:3px;background:#fff;">` : `<i class="ps-dot" style="background:${esc(bestGk.p.teamColor)}"></i>`}
+                        ${esc(bestGk.p.teamName)} · 🧤 <b>${bestGk.p.saves} saves</b> (${bestGk.savesPerM}/M) · 🏅${bestGk.p.judgePts}pts · 🟨${bestGk.p.yellow} 🟥${bestGk.p.red}
+                      </small>
+                    </div>
+                  </div>` : `<small style="color:var(--fg-muted);">Record GK saves in Match Control to automatically rank Goalkeepers separately.</small>`}
+                <div class="award-note">Dedicated GK award based on saves, saves/match, judge votes, goals conceded &amp; discipline.</div>
               </div>
 
               <div class="award-card is-scorer">
@@ -5639,6 +5787,7 @@
           ['num', '#'],
           ['name', 'Player / Official'],
           ['matches', 'Matches'],
+          ['judgePts', '🏅 Judge'],
           ['goals', '⚽ Goals'],
           ['assists', '🅰️ Assists'],
           ['saves', '🧤 Saves'],
@@ -5664,10 +5813,13 @@
                 const isOpen = psState.openKey === r.key;
                 const detailHtml = isOpen ? `
                   <tr class="ps-detail-row">
-                    <td colspan="10">
+                    <td colspan="11">
                       <div class="ps-detail">
                         ${r.matches.length ? r.matches.map(m => {
                           const b = [];
+                          if (m.voteRank === 1) b.push('🥇 POTM (+3)');
+                          else if (m.voteRank === 2) b.push('🥈 2nd (+2)');
+                          else if (m.voteRank === 3) b.push('🥉 3rd (+1)');
                           if (m.goals) b.push(`⚽ ${m.goals}`);
                           if (m.assists) b.push(`🅰️ ${m.assists}`);
                           if (m.saves) b.push(`🧤 ${m.saves}`);
@@ -5698,6 +5850,7 @@
                       </div>
                     </td>
                     <td>${r.matchIds.size}</td>
+                    <td><b style="color:var(--amber-fg);">${r.judgePts}</b>${r.potm ? ` <small style="color:var(--fg-dim);">(${r.potm}★)</small>` : ''}</td>
                     <td><b>${r.goals}</b></td>
                     <td>${r.assists}</td>
                     <td><b>${r.saves}</b></td>
