@@ -1713,6 +1713,108 @@
       color: var(--fg-muted);
       line-height: 1.45;
     }
+    .award-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 8px;
+    }
+    .award-card {
+      padding: 11px 13px;
+      border-radius: 13px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      display: grid;
+      gap: 6px;
+    }
+    .award-card.is-king {
+      border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--field)), var(--field));
+    }
+    .award-card.is-scorer {
+      border-color: color-mix(in srgb, var(--teal) 55%, var(--line));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--teal) 12%, var(--field)), var(--field));
+    }
+    .award-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font: 800 11px/1.2 var(--font-body);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+    }
+    .award-card.is-king .award-top { color: var(--amber-fg); }
+    .award-card.is-scorer .award-top { color: var(--teal); }
+    .award-who {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .award-who b { font-size: 15px; color: var(--fg); display: block; }
+    .award-who small { font-size: 12px; color: var(--fg-muted); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .award-note {
+      font-size: 11px;
+      color: var(--fg-dim);
+      padding-top: 4px;
+      border-top: 1px dashed var(--line-soft);
+    }
+    .act-tip-wrap { position: relative; display: grid; }
+    .act-tip {
+      position: absolute;
+      bottom: calc(100% + 7px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      min-width: 190px;
+      max-width: 260px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg-raised);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .55);
+      color: var(--fg);
+      font-size: 11.5px;
+      line-height: 1.45;
+      text-align: left;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .14s ease, visibility .14s ease;
+    }
+    .act-tip b { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--teal); margin-bottom: 4px; }
+    .act-tip ul { margin: 0; padding-left: 14px; display: grid; gap: 2px; }
+    .act-tip-wrap:hover .act-tip, .act-tip-wrap:focus-within .act-tip { opacity: 1; visibility: visible; }
+    .st-group-title {
+      padding: 8px 12px;
+      font: 800 13px/1.1 var(--font-display);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--teal);
+      background: color-mix(in srgb, var(--teal) 10%, var(--field));
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .st-live-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--live) 16%, transparent);
+      color: var(--live);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      margin-left: 6px;
+    }
+    .st-live-tag::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: blink 1.3s ease-in-out infinite;
+    }
     /* Sign-in lock: only admins and managers get past it */
     .gate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 20px; background: var(--bg); overflow-y: auto; }
     .gate[hidden] { display: none; }
@@ -1805,6 +1907,7 @@
         <div class="ref-tabs" role="tablist" aria-label="Referee views">
           <button class="ref-tab is-active" type="button" id="tab-match" role="tab" aria-selected="true">Match Control</button>
           <button class="ref-tab" type="button" id="tab-players" role="tab" aria-selected="false">Player Stats</button>
+          <button class="ref-tab" type="button" id="tab-standings" role="tab" aria-selected="false">Standings</button>
         </div>
         <span class="status upcoming" id="match-status-badge">UPCOMING</span>
       </div>
@@ -1982,6 +2085,20 @@
       </div>
       <div class="ps-card">
         <div class="ps-table-wrap" id="ps-table-wrap"></div>
+      </div>
+    </div>
+
+    <!-- Live Tournament Standings Tab -->
+    <div class="wrap ps-wrap" id="view-standings" hidden>
+      <div class="ps-frozen">
+        <div class="ps-bar">
+          <select class="input ps-sel" id="st-tournament" aria-label="Select tournament for standings"></select>
+          <span class="tag t-green" id="st-live-note" style="font-size:11px;">Includes live matches</span>
+        </div>
+        <div class="ps-kpis" id="st-kpis"></div>
+      </div>
+      <div class="ps-card">
+        <div class="ps-table-wrap" id="st-table-wrap"></div>
       </div>
     </div>
   </main>
@@ -2568,11 +2685,13 @@
         );
       }
 
-      function promptPenalty(teamKey) {
+      function promptPenalty(teamKey, defaultKind = '6m Penalty', resetFoulsForTeam = null) {
+        if (guardEdit()) return;
         const team = state.teams[teamKey];
+        const oppKey = teamKey === 'home' ? 'away' : 'home';
         const eligible = team.players.filter(p => !p.red);
         let selectedPlayer = '';
-        let penKind = '6m Penalty';
+        let penKind = defaultKind || '6m Penalty';
 
         const renderPenBody = (body) => {
           const playerBtns = eligible.map(p =>
@@ -2583,8 +2702,11 @@
           const playerOpts = eligible.map(p =>
             `<option value="${esc(p.name)}" ${selectedPlayer === p.name ? 'selected' : ''}>${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}</option>`
           ).join('');
+          const willResetFouls = penKind === '10m Free Kick' && (resetFoulsForTeam || state.teams[oppKey].fouls >= 5);
+          const foulTeamKey = resetFoulsForTeam || oppKey;
 
           body.innerHTML = `
+            ${willResetFouls ? `<p style="margin:0;padding:7px 10px;border-radius:9px;background:var(--amber-bg);color:var(--amber-fg);font-size:12.5px;font-weight:700;">⚠️ ${esc(state.teams[foulTeamKey].name)} reached 5+ fouls — awarding this 10m penalty will reset their fouls for this half to 0.</p>` : ''}
             <div style="display:grid;gap:6px;">
               <p class="kicker">1. PENALTY TYPE</p>
               <div class="pick-grid">
@@ -2593,7 +2715,7 @@
               </div>
             </div>
             <div style="display:grid;gap:7px;padding-top:8px;border-top:1px dashed var(--line);">
-              <p class="kicker">2. SELECT PENALTY TAKER</p>
+              <p class="kicker">2. SELECT PENALTY TAKER (${esc(team.name)})</p>
               ${eligible.length
                 ? `<select class="input" id="am-pen-sel" aria-label="Select penalty taker">
                      <option value="">Choose player from ${esc(team.name)}…</option>
@@ -2635,7 +2757,6 @@
                 const pl = team.players.find(x => x.name === kicker);
                 if (pl) pl.goals = (pl.goals || 0) + 1;
               }
-              const oppKey = teamKey === 'home' ? 'away' : 'home';
               const mySusp = state.suspensions.filter(s => s.team === teamKey);
               const oppSusp = state.suspensions.filter(s => s.team === oppKey);
               if (oppSusp.length > mySusp.length) {
@@ -2645,18 +2766,26 @@
               }
             }
             const detail = kicker ? `${kicker} · ${team.name}` : team.name;
-            addEvent(teamKey, scored ? 'goal' : 'info', `${penKind} · ${scored ? 'Scored' : 'Missed'}`, detail, kicker);
+            addEvent(teamKey, scored ? 'goal' : 'penalty', `${penKind} · ${scored ? 'Scored' : 'Missed'}`, detail, kicker);
+            let resetNote = '';
+            if (penKind === '10m Free Kick' && (resetFoulsForTeam || state.teams[oppKey].fouls >= 5)) {
+              const fk = resetFoulsForTeam || oppKey;
+              state.teams[fk].fouls = 0;
+              addEvent(fk, 'info', 'Fouls reset to 0', `${state.teams[fk].name} (after 10m penalty)`);
+              resetNote = ` · ${state.teams[fk].name} fouls reset to 0`;
+            }
             actionModal.hidden = true;
             saveState(); render();
-            toast(`${penKind} ${scored ? 'scored' : 'missed'}${kicker ? ' by ' + kicker : ''} (${team.name})`);
+            toast(`${penKind} ${scored ? 'scored' : 'missed'}${kicker ? ' by ' + kicker : ''} (${team.name})${resetNote}`);
           };
           body.querySelector('#am-pen-goal').addEventListener('click', () => finish(true));
           body.querySelector('#am-pen-miss').addEventListener('click', () => finish(false));
         };
-        openModal(`Penalty · ${team.name}`, '', (body) => renderPenBody(body));
+        openModal(`${penKind === '10m Free Kick' ? '10m Penalty' : 'Penalty'} · ${team.name}`, '', (body) => renderPenBody(body));
       }
 
       function triggerTimeout(teamKey) {
+        if (guardEdit()) return;
         if (state.period !== '1st Half' && state.period !== '2nd Half') {
           toast('No time-outs allowed in Extra Time, Half-Time, or Penalties (FIFA rule).');
           return;
@@ -2665,16 +2794,15 @@
         const idx = state.period === '2nd Half' ? 1 : 0;
         const halfLbl = idx === 0 ? '1H' : '2H';
         if (team.timeouts[idx]) {
-          team.timeouts[idx] = false;
-          toast(`Timeout · ${halfLbl} reset for ${team.name}`);
-        } else {
-          team.timeouts[idx] = true;
-          state.clockRunning = false;
-          state.timeout = { team: teamKey, sec: 60 };
-          addEvent(teamKey, 'timeout', `Timeout · ${halfLbl}`, team.name);
-          playBuzzer(300, 500);
-          toast(`1-minute timeout started for ${team.name}`);
+          toast(`${team.name} already used their 1 time-out for this half.`);
+          return;
         }
+        team.timeouts[idx] = true;
+        state.clockRunning = false;
+        state.timeout = { team: teamKey, sec: 60 };
+        addEvent(teamKey, 'timeout', `Timeout · ${halfLbl}`, team.name);
+        playBuzzer(300, 500);
+        toast(`1-minute timeout started for ${team.name} (${halfLbl})`);
         saveState(); render();
       }
 
@@ -3256,6 +3384,17 @@
           `<span class="foul-pip${t.fouls >= n ? ' on' : ''}${n === 5 ? ' fifth' : ''}"></span>`
         ).join('');
 
+        const oppKey = teamKey === 'home' ? 'away' : 'home';
+        const teamEvs = (state.events || []).filter(e => e.team === teamKey);
+        const toEvs = teamEvs.filter(e => e.type === 'timeout');
+        const penEvs = teamEvs.filter(e => e.type === 'penalty' || (e.label && /Penalty|10m Free Kick/i.test(e.label)));
+        const yEvs = teamEvs.filter(e => e.type === 'yellow');
+        const rEvs = teamEvs.filter(e => e.type === 'red');
+        const tipHtml = (heading, list) => list.length
+          ? `<div class="act-tip"><b>${heading} (${list.length})</b><ul>${list.map(e => `<li>${esc(e.period)} ${esc(e.clock)} · ${esc(e.player || e.detail || e.label)}</li>`).join('')}</ul></div>`
+          : '';
+        const foulPenaltyReady = t.fouls >= 5;
+
         container.style.setProperty('--tc', t.color || '#3d8a89');
         container.innerHTML = `
           <div class="tp-head">
@@ -3281,7 +3420,9 @@
             </div>
             <div style="display:flex;gap:4px;">
               <button class="btn btn-ghost btn-xs" type="button" data-foul="-1" ${locked || t.fouls === 0 ? 'disabled' : ''}>−</button>
-              <button class="btn btn-amber btn-xs" type="button" data-foul="1" ${locked ? 'disabled' : ''}>+ Foul</button>
+              ${foulPenaltyReady
+                ? `<button class="btn btn-live btn-xs" type="button" data-foul-pen="1" ${locked ? 'disabled' : ''} title="5+ fouls reached! Award 10m penalty to ${esc(state.teams[oppKey].name)} &amp; reset fouls">🎯 Penalty</button>`
+                : `<button class="btn btn-amber btn-xs" type="button" data-foul="1" ${locked ? 'disabled' : ''}>+ Foul</button>`}
             </div>
           </div>
 
@@ -3297,10 +3438,22 @@
           </div>
 
           <div class="action-grid">
-            <button class="act-btn ${toUsed ? 'to-used' : ''}" type="button" data-to="1" ${!toAllowed ? 'disabled title="Time-outs unavailable"' : ''}>${(state.period === '1st Half' || state.period === '2nd Half') ? `TO · ${halfLbl}${toUsed ? ' ✓' : ''}` : 'No TO'}</button>
-            <button class="act-btn" type="button" data-pen="1" ${locked ? 'disabled' : ''}>Penalty</button>
-            <button class="act-btn" type="button" data-act="yellow" ${locked ? 'disabled' : ''}><i class="bk bk-y"></i>Yellow</button>
-            <button class="act-btn" type="button" data-act="red" ${locked ? 'disabled' : ''}><i class="bk bk-r"></i>Red</button>
+            <div class="act-tip-wrap">
+              <button class="act-btn ${toUsed ? 'to-used' : ''}" type="button" data-to="1" ${(!toAllowed || toUsed) ? 'disabled' : ''} title="${toUsed ? '1 time-out per half already used' : toAllowed ? 'Take 1-minute time-out (1 per half)' : 'No time-outs in this period'}">${(state.period === '1st Half' || state.period === '2nd Half') ? `TO · ${halfLbl}${toUsed ? ' ✓' : ''}` : 'No TO'}</button>
+              ${tipHtml('Timeouts', toEvs)}
+            </div>
+            <div class="act-tip-wrap">
+              <button class="act-btn" type="button" data-pen="1" ${locked ? 'disabled' : ''}>Penalty${penEvs.length ? ` (${penEvs.length})` : ''}</button>
+              ${tipHtml('Penalties', penEvs)}
+            </div>
+            <div class="act-tip-wrap">
+              <button class="act-btn" type="button" data-act="yellow" ${locked ? 'disabled' : ''}><i class="bk bk-y"></i>Yellow${yEvs.length ? ` (${yEvs.length})` : ''}</button>
+              ${tipHtml('Yellow Cards', yEvs)}
+            </div>
+            <div class="act-tip-wrap">
+              <button class="act-btn" type="button" data-act="red" ${locked ? 'disabled' : ''}><i class="bk bk-r"></i>Red${rEvs.length ? ` (${rEvs.length})` : ''}</button>
+              ${tipHtml('Red Cards', rEvs)}
+            </div>
           </div>
         `;
 
@@ -3329,6 +3482,11 @@
             if (guardEdit()) return;
             adjustFoul(teamKey, Number(b.dataset.foul));
           });
+        });
+        const foulPenBtn = container.querySelector('[data-foul-pen]');
+        if (foulPenBtn) foulPenBtn.addEventListener('click', () => {
+          if (guardEdit()) return;
+          promptPenalty(oppKey, '10m Free Kick', teamKey);
         });
         const gkChg = container.querySelector('[data-gk-chg]');
         if (gkChg) gkChg.addEventListener('click', () => promptSelectGK(teamKey, false));
@@ -3700,6 +3858,7 @@
             else if (ev.type === 'red') ic = '<i class="bk bk-r"></i>';
             else if (ev.type === 'foul') ic = '⚠️';
             else if (ev.type === 'save') ic = '🧤';
+            else if (ev.type === 'penalty') ic = '🎯';
             else if (ev.type === 'timeout') ic = '⏱️';
             return `
               <li class="ev-item">
@@ -4841,6 +5000,7 @@
               }
               if (!connectModal.hidden) renderConnectModal();
               if (!document.getElementById('view-players').hidden) renderPlayerStats();
+              if (!document.getElementById('view-standings').hidden) renderStandings();
             });
 
             updateSyncPill();
@@ -4848,25 +5008,164 @@
           .catch(() => { gateMsg.textContent = 'Could not reach the club database. Check your internet and reload.'; });
       }
 
-      // ===== Tournament Player Match Data Tab =====
+      // ===== Tournament Player Match Data & Standings Tabs =====
       let psState = { tournamentId: '', teamId: '', search: '', sort: 'goals', dir: 'desc', openKey: '' };
+      let stTournamentId = '';
       const tabMatchBtn = document.getElementById('tab-match');
       const tabPlayersBtn = document.getElementById('tab-players');
+      const tabStandingsBtn = document.getElementById('tab-standings');
       const viewMatchEl = document.getElementById('view-match');
       const viewPlayersEl = document.getElementById('view-players');
+      const viewStandingsEl = document.getElementById('view-standings');
 
       function switchMainTab(tab) {
+        const isMatch = tab === 'match';
         const isPlayers = tab === 'players';
-        tabMatchBtn.classList.toggle('is-active', !isPlayers);
-        tabMatchBtn.setAttribute('aria-selected', String(!isPlayers));
+        const isStandings = tab === 'standings';
+        tabMatchBtn.classList.toggle('is-active', isMatch);
+        tabMatchBtn.setAttribute('aria-selected', String(isMatch));
         tabPlayersBtn.classList.toggle('is-active', isPlayers);
         tabPlayersBtn.setAttribute('aria-selected', String(isPlayers));
-        viewMatchEl.hidden = isPlayers;
+        tabStandingsBtn.classList.toggle('is-active', isStandings);
+        tabStandingsBtn.setAttribute('aria-selected', String(isStandings));
+        viewMatchEl.hidden = !isMatch;
         viewPlayersEl.hidden = !isPlayers;
+        viewStandingsEl.hidden = !isStandings;
         if (isPlayers) renderPlayerStats();
+        if (isStandings) renderStandings();
       }
       tabMatchBtn.addEventListener('click', () => switchMainTab('match'));
       tabPlayersBtn.addEventListener('click', () => switchMainTab('players'));
+      tabStandingsBtn.addEventListener('click', () => switchMainTab('standings'));
+
+      document.getElementById('st-tournament').addEventListener('change', e => {
+        stTournamentId = e.target.value;
+        renderStandings();
+      });
+
+      function renderStandings() {
+        const sel = document.getElementById('st-tournament');
+        const kpisEl = document.getElementById('st-kpis');
+        const wrapEl = document.getElementById('st-table-wrap');
+        const noteEl = document.getElementById('st-live-note');
+
+        const tours = (cloud.tournaments || []).filter(t => t && t.squads && t.squads.length);
+        if (!tours.length) {
+          sel.innerHTML = '<option value="">No tournaments loaded</option>';
+          kpisEl.innerHTML = '';
+          wrapEl.innerHTML = '<p class="empty-note" style="padding:28px;">No tournaments available yet.</p>';
+          return;
+        }
+        if (!stTournamentId || !tours.some(x => x.id === stTournamentId)) {
+          stTournamentId = (state.linked && tours.some(x => x.id === state.linked.tournamentId))
+            ? state.linked.tournamentId
+            : (psState.tournamentId && tours.some(x => x.id === psState.tournamentId) ? psState.tournamentId : tours[0].id);
+        }
+        sel.innerHTML = tours.map(t => `<option value="${esc(t.id)}" ${t.id === stTournamentId ? 'selected' : ''}>${esc(t.name || 'Tournament')}</option>`).join('');
+
+        const tour = tours.find(x => x.id === stTournamentId);
+        const squads = tour.squads || [];
+        const rowsById = new Map();
+        squads.forEach(s => {
+          rowsById.set(String(s.id), {
+            id: String(s.id),
+            name: s.name || 'Team',
+            group: (s.group || '').trim(),
+            color: s.c1 || '#3d8a89',
+            logo: s.logo || '',
+            p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, live: false
+          });
+        });
+
+        let doneCnt = 0, liveCnt = 0, totalGoals = 0;
+        (tour.matches || []).forEach(m => {
+          if (m.ko) return; // Standings track group/league stage matches (knockouts don't add league points)
+          const isPlayed = m.hs != null && m.as != null;
+          const isLive = !isPlayed && !!m.started;
+          if (!isPlayed && !isLive) return;
+          const h = rowsById.get(String(m.home));
+          const a = rowsById.get(String(m.away));
+          if (!h || !a) return;
+          const hs = Number(isPlayed ? m.hs : (m.lh || 0)) || 0;
+          const as = Number(isPlayed ? m.as : (m.la || 0)) || 0;
+          if (isPlayed) doneCnt++;
+          else { liveCnt++; h.live = true; a.live = true; }
+          h.p++; a.p++;
+          h.gf += hs; h.ga += as;
+          a.gf += as; a.ga += hs;
+          totalGoals += hs + as;
+          if (hs > as) { h.w++; h.pts += 3; a.l++; }
+          else if (as > hs) { a.w++; a.pts += 3; h.l++; }
+          else { h.d++; a.d++; h.pts += 1; a.pts += 1; }
+        });
+
+        if (noteEl) {
+          noteEl.textContent = liveCnt ? `Live · ${liveCnt} match${liveCnt > 1 ? 'es' : ''} in progress` : 'Synced with live & completed matches';
+          noteEl.className = liveCnt ? 'tag t-rose' : 'tag t-green';
+        }
+
+        kpisEl.innerHTML = `
+          <div class="ps-kpi"><strong>${squads.length}</strong><small>Teams</small></div>
+          <div class="ps-kpi"><strong>${doneCnt}</strong><small>Completed</small></div>
+          <div class="ps-kpi"><strong>${liveCnt}</strong><small>Live Now</small></div>
+          <div class="ps-kpi"><strong>${totalGoals}</strong><small>Total Goals</small></div>
+        `;
+
+        const allRows = Array.from(rowsById.values());
+        const sortRows = arr => arr.slice().sort((a, b) =>
+          (b.pts - a.pts) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf) || a.name.localeCompare(b.name)
+        );
+
+        const groupNames = Array.from(new Set(allRows.map(r => r.group).filter(Boolean))).sort();
+        const tables = groupNames.length
+          ? groupNames.map(g => ({ title: /^group/i.test(g) ? g : `Group ${g}`, rows: sortRows(allRows.filter(r => r.group === g)) }))
+          : [{ title: '', rows: sortRows(allRows) }];
+
+        wrapEl.innerHTML = tables.map(tb => `
+          ${tb.title ? `<div class="st-group-title">${esc(tb.title)}</div>` : ''}
+          <table class="ps-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Team</th>
+                <th>P</th>
+                <th>W</th>
+                <th>D</th>
+                <th>L</th>
+                <th>GF</th>
+                <th>GA</th>
+                <th>GD</th>
+                <th>Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tb.rows.map((r, i) => {
+                const gd = r.gf - r.ga;
+                return `
+                  <tr>
+                    <td><b>${i + 1}</b></td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${teamLogoHtml(r.logo, r.name, true)}
+                        <b>${esc(r.name)}</b>
+                        ${r.live ? '<span class="st-live-tag">Live</span>' : ''}
+                      </div>
+                    </td>
+                    <td>${r.p}</td>
+                    <td>${r.w}</td>
+                    <td>${r.d}</td>
+                    <td>${r.l}</td>
+                    <td>${r.gf}</td>
+                    <td>${r.ga}</td>
+                    <td>${gd > 0 ? '+' + gd : gd}</td>
+                    <td><b style="color:var(--teal);font-size:14.5px;">${r.pts}</b></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `).join('');
+      }
 
       document.getElementById('ps-tournament').addEventListener('change', e => {
         psState.tournamentId = e.target.value;
@@ -5126,14 +5425,74 @@
           const best4 = outfieldCandidates.slice(0, 4);
           const runnersUp = outfieldCandidates.slice(4, 6);
 
+          // 👑 King of the Tournament: best overall across ALL aspects (Goals, Assists, Saves, Matches, Shootout, Discipline)
+          const kingPool = allPlayers
+            .filter(p => p.goals > 0 || p.assists > 0 || p.saves > 0 || p.penGoals > 0 || p.matchIds.size > 0)
+            .map(p => {
+              const allRound = +(p.goals * 4.0 + p.assists * 3.0 + p.saves * 2.5 + p.penGoals * 1.5 + p.matchIds.size * 1.2 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
+              return { p, score: allRound };
+            })
+            .sort((a, b) => b.score - a.score || b.p.goals - a.p.goals || b.p.assists - a.p.assists || b.p.saves - a.p.saves);
+          const king = kingPool[0] || null;
+
+          // ⚽ Top Scorer: Goals + Assists (show ALL tied players if 1 or more share the exact same top Goals & Assists)
+          const scorerPool = allPlayers
+            .filter(p => p.goals > 0 || p.assists > 0)
+            .sort((a, b) => (b.goals - a.goals) || (b.assists - a.assists) || a.name.localeCompare(b.name));
+          const topScorerLead = scorerPool[0] || null;
+          const topScorers = topScorerLead
+            ? scorerPool.filter(p => p.goals === topScorerLead.goals && p.assists === topScorerLead.assists)
+            : [];
+
           aiEl.hidden = false;
           aiEl.innerHTML = `
             <div class="ai-head">
               <div>
                 <p class="kicker" style="color:var(--teal);">DATA-DRIVEN TOURNAMENT SCOUTING</p>
-                <h3>✨ AI Best 5 Breakdown (1 GK + 4 Players)</h3>
+                <h3>✨ Tournament Awards &amp; AI Best 5 Breakdown</h3>
               </div>
               <span class="tag t-green" style="font-size:10.5px;">${esc(tour.name || 'Tournament')}</span>
+            </div>
+
+            <div class="award-grid">
+              <div class="award-card is-king">
+                <div class="award-top">
+                  <span>👑 King of the Tournament</span>
+                  <span>${king ? `All-Round ${king.score}` : 'Waiting for data'}</span>
+                </div>
+                ${king ? `
+                  <div class="award-who">
+                    ${pAvatarHtml(king.p.photo, king.p.name)}
+                    <div>
+                      <b>${king.p.num ? '#' + esc(king.p.num) + ' ' : ''}${esc(king.p.name)}</b>
+                      <small>
+                        ${king.p.teamLogo ? `<img src="${esc(king.p.teamLogo)}" alt="" style="width:14px;height:14px;object-fit:contain;border-radius:3px;background:#fff;">` : `<i class="ps-dot" style="background:${esc(king.p.teamColor)}"></i>`}
+                        ${esc(king.p.teamName)} · ⚽${king.p.goals} 🅰️${king.p.assists} 🧤${king.p.saves} · ${king.p.matchIds.size}M · 🟨${king.p.yellow} 🟥${king.p.red}
+                      </small>
+                    </div>
+                  </div>` : `<small style="color:var(--fg-muted);">Record match stats to calculate the best all-round player of the tournament.</small>`}
+                <div class="award-note">ℹ️ Chosen as the best overall player across all aspects using <b>only provided match data</b>.</div>
+              </div>
+
+              <div class="award-card is-scorer">
+                <div class="award-top">
+                  <span>⚽ Top Scorer (Goals &amp; Assists)</span>
+                  <span>${topScorers.length > 1 ? `Tied · ${topScorers.length} players` : topScorerLead ? `${topScorerLead.goals}G · ${topScorerLead.assists}A` : 'Waiting for data'}</span>
+                </div>
+                ${topScorers.length ? topScorers.map(p => `
+                  <div class="award-who">
+                    ${pAvatarHtml(p.photo, p.name)}
+                    <div>
+                      <b>${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}</b>
+                      <small>
+                        ${p.teamLogo ? `<img src="${esc(p.teamLogo)}" alt="" style="width:14px;height:14px;object-fit:contain;border-radius:3px;background:#fff;">` : `<i class="ps-dot" style="background:${esc(p.teamColor)}"></i>`}
+                        ${esc(p.teamName)} · ⚽ <b>${p.goals}</b> Goals · 🅰️ <b>${p.assists}</b> Assists (${p.matchIds.size}M)
+                      </small>
+                    </div>
+                  </div>
+                `).join('') : `<small style="color:var(--fg-muted);">Record goals and assists in matches to see the Top Scorer leader(s).</small>`}
+                <div class="award-note">Ranked by Goals then Assists — if multiple players match the same Goals &amp; Assists, all tied leaders are shown.</div>
+              </div>
             </div>
 
             <div class="ai-grid">
