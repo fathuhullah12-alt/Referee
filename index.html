@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Futsal Match Control · Referee &amp; Judge Panel</title>
   <meta name="theme-color" content="#121817">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NPRC Referee">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -4326,10 +4331,11 @@
         if (!state.linked || !canPushCloud()) return;
         clearTimeout(cloud.syncTimer);
         cloud.syncTimer = null;
-        cloud.syncTimer = setTimeout(() => {
-          cloud.syncTimer = null;
-          pushMatchToMainApp();
-        }, 350);
+        if (cloud.syncing) {
+          cloud.syncQueued = true;
+          return;
+        }
+        pushMatchToMainApp();
       }
 
       async function pushMatchToMainApp(force = false) {
@@ -4465,24 +4471,44 @@
         }
 
         // Strip any accidental undefined values so Firestore never rejects the write
-        const clean = JSON.parse(JSON.stringify(copy));
+        const cleanMatches = JSON.parse(JSON.stringify(copy.matches || []));
+        const nextStatus = copy.status || 'live';
 
         // Nothing new for the site: skip the write unless forced (e.g. Mark completed)
-        const sig = JSON.stringify([clean.status, clean.matches.find(x => x.id === state.linked.matchId)]);
+        const sig = JSON.stringify([nextStatus, cleanMatches.find(x => x.id === state.linked.matchId)]);
         if (!force && sig === cloud.lastSig) {
           const txt = document.querySelector('#save-pill .save-txt');
           if (txt) txt.textContent = 'Saved to cloud';
           return true;
         }
+        if (cloud.syncing && !force) {
+          cloud.syncQueued = true;
+          return true;
+        }
         cloud.syncing = true;
+        cloud.syncQueued = false;
         updateSyncPill();
         try {
-          await cloud.db.collection('tournaments').doc(clean.id).set(clean);
+          // Fast partial update: only sends matches + status (skips re-uploading squad logos & player photos!)
+          await cloud.db.collection('tournaments').doc(copy.id).update({
+            matches: cleanMatches,
+            status: nextStatus
+          });
           cloud.lastSig = sig;
           const txt = document.querySelector('#save-pill .save-txt');
           if (txt) txt.textContent = 'Saved to cloud';
           return true;
         } catch (e) {
+          if (e && e.code === 'not-found') {
+            try {
+              const clean = JSON.parse(JSON.stringify(copy));
+              await cloud.db.collection('tournaments').doc(clean.id).set(clean);
+              cloud.lastSig = sig;
+              const txt = document.querySelector('#save-pill .save-txt');
+              if (txt) txt.textContent = 'Saved to cloud';
+              return true;
+            } catch (e2) { e = e2; }
+          }
           console.error('Firestore sync error:', e);
           const txt = document.querySelector('#save-pill .save-txt');
           if (txt) txt.textContent = 'Cloud save failed';
@@ -4491,6 +4517,10 @@
         } finally {
           cloud.syncing = false;
           updateSyncPill();
+          if (cloud.syncQueued) {
+            cloud.syncQueued = false;
+            pushMatchToMainApp();
+          }
         }
       }
 
@@ -5243,6 +5273,7 @@
               goals: 0,
               assists: 0,
               saves: 0,
+              potm: 0,
               playedGk: 0,
               gkConceded: 0,
               fouls: 0,
@@ -5382,6 +5413,12 @@
             });
           }
 
+          // Player of the Match (POTM) award from match data
+          if (m.potm && m.potm.team && m.potm.player) {
+            const rp = getRec(m.potm.team, m.potm.player);
+            if (rp) rp.p.potm++;
+          }
+
           perMatch.forEach(rec => {
             rec.p.matchIds.add(m.id);
             rec.p.matches.push(rec);
@@ -5425,14 +5462,17 @@
           const best4 = outfieldCandidates.slice(0, 4);
           const runnersUp = outfieldCandidates.slice(4, 6);
 
-          // 👑 King of the Tournament: best overall across ALL aspects (Goals, Assists, Saves, Matches, Shootout, Discipline)
+          // 👑 King of the Tournament: balanced all-round score (POTM + Goals + Assists + normalized GK impact + Discipline)
+          // GK saves are normalized & capped so high save volume doesn't unfairly dwarf outfield players whose passes/tackles aren't logged
           const kingPool = allPlayers
-            .filter(p => p.goals > 0 || p.assists > 0 || p.saves > 0 || p.penGoals > 0 || p.matchIds.size > 0)
+            .filter(p => p.potm > 0 || p.goals > 0 || p.assists > 0 || p.saves > 0 || p.penGoals > 0 || p.matchIds.size > 0)
             .map(p => {
-              const allRound = +(p.goals * 4.0 + p.assists * 3.0 + p.saves * 2.5 + p.penGoals * 1.5 + p.matchIds.size * 1.2 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
+              const gkGames = Math.max(1, p.playedGk || 1);
+              const gkImpact = p.saves > 0 ? Math.max(0, Math.min(10, p.saves * 0.55) - (p.gkConceded / gkGames) * 0.8) : 0;
+              const allRound = +(p.potm * 8.0 + p.goals * 4.0 + p.assists * 3.0 + gkImpact + p.penGoals * 1.5 + p.matchIds.size * 1.0 - p.fouls * 0.35 - p.yellow * 1.5 - p.red * 4.0).toFixed(1);
               return { p, score: allRound };
             })
-            .sort((a, b) => b.score - a.score || b.p.goals - a.p.goals || b.p.assists - a.p.assists || b.p.saves - a.p.saves);
+            .sort((a, b) => b.score - a.score || b.p.potm - a.p.potm || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
           const king = kingPool[0] || null;
 
           // ⚽ Top Scorer: Goals + Assists (show ALL tied players if 1 or more share the exact same top Goals & Assists)
@@ -5696,6 +5736,13 @@
 
       render();
       updateSyncPill();
+
+      // Register PWA Service Worker
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
     })();
   </script>
 </body>
