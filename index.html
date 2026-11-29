@@ -3199,7 +3199,7 @@
       function buildPlainReportText() {
         const r = buildReportData();
         const lines = [
-          'Mubaaraiy Manager — FULL MATCH REPORT',
+          'Noonu Police Recreation Club (NPRC) — FULL MATCH REPORT',
           state.linked ? `${state.linked.tournamentName} · Match #${state.linked.matchNo}${state.linked.stage ? ' · ' + state.linked.stage : ''}` : 'Futsal',
           `${r.h.name} vs ${r.a.name}`,
           '',
@@ -3292,7 +3292,7 @@
           <div class="report-doc">
             <div class="rep-top">
               <div class="rep-brand">
-                <strong>Mubaaraiy Manager</strong>
+                <strong>Noonu Police Recreation Club</strong>
                 <span class="tag t-green">${state.linked ? esc(state.linked.tournamentName) : 'Futsal'}</span>
               </div>
               <h2 class="rep-title">${esc(r.h.name)} vs ${esc(r.a.name)} – FULL MATCH REPORT</h2>
@@ -3417,17 +3417,17 @@
         const yEvs = teamEvs.filter(e => e.type === 'yellow');
         const rEvs = teamEvs.filter(e => e.type === 'red');
         const tipHtml = (heading, list) => list.length
-          ? `<div class="act-tip"><b>${heading} (${list.length})</b><ul>${list.map(e => `<li>${esc(e.period)} ${esc(e.clock)} · ${esc(e.player || e.detail || e.label)}</li>`).join('')}</ul></div>`
+          ? `<div class="act-tip"><b>${esc(heading)} (${list.length})</b><ul>${list.map(e => `<li>${esc(e.period)} ${esc(e.clock)} · ${esc(e.player || e.detail || e.label)}</li>`).join('')}</ul></div>`
           : '';
         const foulPenaltyReady = t.fouls >= 5;
 
         container.style.setProperty('--tc', t.color || '#3d8a89');
         container.innerHTML = `
           <div class="tp-head">
-            ${t.logo ? teamLogoHtml(t.logo, t.name) : `<input class="color-dot" type="color" value="${esc(t.color)}" data-tcolor aria-label="${roleLabel} team color" ${locked ? 'disabled' : ''}>`}
-            <input class="tp-name-input" type="text" maxlength="36" value="${esc(t.name)}" data-tname aria-label="${roleLabel} team name" ${locked ? 'disabled' : ''}>
+            ${t.logo ? teamLogoHtml(t.logo, t.name) : `<input class="color-dot" type="color" value="${esc(t.color)}" data-tcolor aria-label="${esc(roleLabel)} team color" ${locked ? 'disabled' : ''}>`}
+            <input class="tp-name-input" type="text" maxlength="36" value="${esc(t.name)}" data-tname aria-label="${esc(roleLabel)} team name" ${locked ? 'disabled' : ''}>
             ${activeSuspCount ? `<span class="tag t-rose" title="Playing short-handed due to red card">${onCourt} on court</span>` : ''}
-            <span class="side-badge">${roleLabel}</span>
+            <span class="side-badge">${esc(roleLabel)}</span>
           </div>
 
           <div class="score-box">
@@ -4448,28 +4448,53 @@
         pushMatchToMainApp();
       }
 
+      function unlinkDeletedTournament() {
+        clearTimeout(cloud.syncTimer);
+        cloud.syncTimer = null;
+        cloud.syncQueued = false;
+        state.linked = null;
+        cloud.lastSig = null;
+        try {
+          const u = new URL(location.href);
+          u.searchParams.delete('t');
+          u.searchParams.delete('m');
+          history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch (e) {}
+        const txt = document.querySelector('#save-pill .save-txt');
+        if (txt) txt.textContent = 'Tournament deleted';
+        updateSyncPill();
+        render();
+        toast('This tournament was deleted on the main site — cloud sync stopped.');
+      }
+
       async function pushMatchToMainApp(force = false) {
         if (!state.linked || !canPushCloud()) return false;
         clearTimeout(cloud.syncTimer);
         cloud.syncTimer = null;
         const t = cloud.tournaments.find(x => x.id === state.linked.tournamentId);
-        if (!t) return false;
+        if (!t) {
+          if (cloud.tournamentsLoaded) unlinkDeletedTournament();
+          return false;
+        }
         const copy = JSON.parse(JSON.stringify(t));
         MEMBER_KEYS.forEach(k => delete copy[k]);
 
         const m = (copy.matches || []).find(x => x.id === state.linked.matchId);
-        if (!m) return false;
+        if (!m) {
+          toast('This match was removed from the tournament — cloud sync stopped.');
+          return false;
+        }
 
         const homeId = state.linked.homeId;
         const awayId = state.linked.awayId;
         const teamIdFor = key => (key === 'home' ? homeId : awayId);
 
-        // Build chronological goals & cards compatible with main app schema
+        // Build chronological goals & cards compatible with main app schema (leave player empty if unnamed — never substitute team name)
         const chron = state.events.slice().reverse();
         const goalsArr = chron
           .filter(e => e.type === 'goal' && e.period !== 'Penalties')
           .map(e => {
-            const rec = { team: teamIdFor(e.team), player: e.player || state.teams[e.team].name, min: e.min || elapsedMinute() };
+            const rec = { team: teamIdFor(e.team), player: (e.player || '').trim(), min: e.min || elapsedMinute() };
             if (e.assist) rec.assist = e.assist;
             return rec;
           });
@@ -4477,7 +4502,7 @@
           .filter(e => e.type === 'yellow' || e.type === 'red')
           .map(e => ({
             team: teamIdFor(e.team),
-            player: e.player || state.teams[e.team].name,
+            player: (e.player || '').trim(),
             c: e.type === 'red' ? 'r' : 'y',
             min: e.min || elapsedMinute()
           }));
@@ -4618,14 +4643,8 @@
           return true;
         } catch (e) {
           if (e && e.code === 'not-found') {
-            try {
-              const clean = JSON.parse(JSON.stringify(copy));
-              await cloud.db.collection('tournaments').doc(clean.id).set(clean);
-              cloud.lastSig = sig;
-              const txt = document.querySelector('#save-pill .save-txt');
-              if (txt) txt.textContent = 'Saved to cloud';
-              return true;
-            } catch (e2) { e = e2; }
+            unlinkDeletedTournament();
+            return false;
           }
           console.error('Firestore sync error:', e);
           const txt = document.querySelector('#save-pill .save-txt');
@@ -4898,7 +4917,7 @@
         }
 
         if (!cloud.ready) {
-          body.innerHTML = `<p style="margin:0;color:var(--fg-muted);">Connecting to Mubaaraiy Manager database…</p>`;
+          body.innerHTML = `<p style="margin:0;color:var(--fg-muted);">Connecting to NPRC database…</p>`;
           return;
         }
 
@@ -5140,7 +5159,15 @@
             cloud.db.collection('tournaments').onSnapshot(snap => {
               cloud.tournaments = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
               cloud.tournaments.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+              cloud.tournamentsLoaded = true;
               if (state.status === 'done') render();
+
+              // If the currently linked tournament was deleted on the main site, stop syncing and warn the referee
+              if (state.linked && !cloud.tournaments.some(x => x.id === state.linked.tournamentId)) {
+                unlinkDeletedTournament();
+                if (!connectModal.hidden) renderConnectModal();
+                return;
+              }
 
               // Support deep-link ?t=<tournamentId>&m=<matchId>
               const qs = new URLSearchParams(location.search);
@@ -5851,7 +5878,7 @@
                 ${cols.map(([k, lbl]) => {
                   const active = sKey === k;
                   const arr = active ? `<span class="ps-sort-arr">${psState.dir === 'asc' ? '▲' : '▼'}</span>` : '';
-                  return `<th data-ps-sort="${k}" class="${active ? 'is-sorted' : ''}" title="Sort by ${lbl}">${lbl}${arr}</th>`;
+                  return `<th data-ps-sort="${esc(k)}" class="${active ? 'is-sorted' : ''}" title="Sort by ${esc(lbl)}">${esc(lbl)}${arr}</th>`;
                 }).join('')}
               </tr>
             </thead>
