@@ -1763,6 +1763,25 @@
       padding-top: 4px;
       border-top: 1px dashed var(--line-soft);
     }
+    .award-next {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--bg) 55%, var(--field));
+      border: 1px solid var(--line-soft);
+      font-size: 11.5px;
+      color: var(--fg-muted);
+    }
+    .award-next strong { color: var(--fg); font-size: 12px; }
+    .award-next .nxt-lbl {
+      font: 800 9.5px/1 var(--font-body);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--fg-dim);
+      white-space: nowrap;
+    }
     .act-tip-wrap { position: relative; display: grid; }
     .act-tip {
       position: absolute;
@@ -5603,6 +5622,7 @@
             })
             .sort((a, b) => b.score - a.score || b.p.judgePts - a.p.judgePts || b.p.potm - a.p.potm || b.p.goals - a.p.goals || b.p.assists - a.p.assists);
           const king = kingPool[0] || null;
+          const kingRunnerUp = kingPool[1] || null;
 
           // ⚽ Top Scorer: Goals + Assists (show ALL tied players if 1 or more share the exact same top Goals & Assists)
           const scorerPool = allPlayers
@@ -5611,6 +5631,13 @@
           const topScorerLead = scorerPool[0] || null;
           const topScorers = topScorerLead
             ? scorerPool.filter(p => p.goals === topScorerLead.goals && p.assists === topScorerLead.assists)
+            : [];
+          const afterTopScorers = topScorerLead
+            ? scorerPool.filter(p => !(p.goals === topScorerLead.goals && p.assists === topScorerLead.assists))
+            : [];
+          const nextScorerLead = afterTopScorers[0] || null;
+          const nextScorers = nextScorerLead
+            ? afterTopScorers.filter(p => p.goals === nextScorerLead.goals && p.assists === nextScorerLead.assists)
             : [];
 
           aiEl.hidden = false;
@@ -5639,7 +5666,13 @@
                         ${esc(king.p.teamName)} · 🏅${king.p.judgePts}pts (${king.p.potm} POTM) · ⚽${king.p.goals} 🅰️${king.p.assists} · 🟨${king.p.yellow} 🟥${king.p.red}
                       </small>
                     </div>
-                  </div>` : `<small style="color:var(--fg-muted);">Record match stats &amp; 3-2-1 Judge Votes on completion to pick the King of the Tournament.</small>`}
+                  </div>
+                  ${kingRunnerUp ? `
+                    <div class="award-next">
+                      <span class="nxt-lbl">Next best</span>
+                      ${pAvatarHtml(kingRunnerUp.p.photo, kingRunnerUp.p.name, true)}
+                      <span><strong>${kingRunnerUp.p.num ? '#' + esc(kingRunnerUp.p.num) + ' ' : ''}${esc(kingRunnerUp.p.name)}</strong> (${esc(kingRunnerUp.p.teamName)}) · MVP ${kingRunnerUp.score} · 🏅${kingRunnerUp.p.judgePts} · ⚽${kingRunnerUp.p.goals} 🅰️${kingRunnerUp.p.assists}</span>
+                    </div>` : ''}` : `<small style="color:var(--fg-muted);">Record match stats &amp; 3-2-1 Judge Votes on completion to pick the King of the Tournament.</small>`}
                 <div class="award-note">ℹ️ Weighted by <b>Match 3-2-1 Judge Votes</b>, Goals/Assists &amp; Knockout impact using provided data (GKs compete separately for Golden Glove).</div>
               </div>
 
@@ -5658,7 +5691,13 @@
                         ${esc(bestGk.p.teamName)} · 🧤 <b>${bestGk.p.saves} saves</b> (${bestGk.savesPerM}/M) · 🏅${bestGk.p.judgePts}pts · 🟨${bestGk.p.yellow} 🟥${bestGk.p.red}
                       </small>
                     </div>
-                  </div>` : `<small style="color:var(--fg-muted);">Record GK saves in Match Control to automatically rank Goalkeepers separately.</small>`}
+                  </div>
+                  ${gkRunnerUp ? `
+                    <div class="award-next">
+                      <span class="nxt-lbl">Next best</span>
+                      ${pAvatarHtml(gkRunnerUp.p.photo, gkRunnerUp.p.name, true)}
+                      <span><strong>${gkRunnerUp.p.num ? '#' + esc(gkRunnerUp.p.num) + ' ' : ''}${esc(gkRunnerUp.p.name)}</strong> (${esc(gkRunnerUp.p.teamName)}) · 🧤${gkRunnerUp.p.saves} saves · Rating ${gkRunnerUp.score}</span>
+                    </div>` : ''}` : `<small style="color:var(--fg-muted);">Record GK saves in Match Control to automatically rank Goalkeepers separately.</small>`}
                 <div class="award-note">Dedicated GK award based on saves, saves/match, judge votes, goals conceded &amp; discipline.</div>
               </div>
 
@@ -5678,7 +5717,11 @@
                       </small>
                     </div>
                   </div>
-                `).join('') : `<small style="color:var(--fg-muted);">Record goals and assists in matches to see the Top Scorer leader(s).</small>`}
+                `).join('') + (nextScorers.length ? `
+                  <div class="award-next">
+                    <span class="nxt-lbl">Next best</span>
+                    <span>${nextScorers.map(p => `<strong>${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}</strong> (${esc(p.teamName)} · ⚽${p.goals} 🅰️${p.assists})`).join(', ')}</span>
+                  </div>` : '') : `<small style="color:var(--fg-muted);">Record goals and assists in matches to see the Top Scorer leader(s).</small>`}
                 <div class="award-note">Ranked by Goals then Assists — if multiple players match the same Goals &amp; Assists, all tied leaders are shown.</div>
               </div>
             </div>
@@ -5690,6 +5733,7 @@
                   <b>${bestGk.p.num ? '#' + esc(bestGk.p.num) + ' ' : ''}${esc(bestGk.p.name)}</b>
                   <small><i class="ps-dot" style="background:${esc(bestGk.p.teamColor)}"></i> ${esc(bestGk.p.teamName)}</small>
                   <small>🧤 <b>${bestGk.p.saves} saves</b> (${bestGk.savesPerM}/match) · ${bestGk.p.matchIds.size} match${bestGk.p.matchIds.size === 1 ? '' : 'es'} · 🟨${bestGk.p.yellow} 🟥${bestGk.p.red}</small>
+                  ${gkRunnerUp ? `<div class="award-next" style="margin-top:2px;"><span class="nxt-lbl">Next</span><span><strong>${esc(gkRunnerUp.p.name)}</strong> (${esc(gkRunnerUp.p.teamName)} · 🧤${gkRunnerUp.p.saves})</span></div>` : ''}
                 </div>` : `
                 <div class="ai-pick is-gk">
                   <div class="ai-pick-top"><span>🧤 Best Goalkeeper</span><span>No GK data yet</span></div>
@@ -5697,15 +5741,18 @@
                   <small>Use the <b>+ Save</b> button in Match Control during matches to automatically rank and pick the Best GK.</small>
                 </div>`}
 
-              ${best4.length ? best4.map((x, i) => `
+              ${best4.length ? best4.map((x, i) => {
+                const nxt = outfieldCandidates[4 + i] || null;
+                return `
                 <div class="ai-pick">
                   <div class="ai-pick-top"><span>⭐ Outfield #${i + 1}</span><span>Impact ${x.score}</span></div>
                   <b>${x.p.num ? '#' + esc(x.p.num) + ' ' : ''}${esc(x.p.name)}</b>
                   <small><i class="ps-dot" style="background:${esc(x.p.teamColor)}"></i> ${esc(x.p.teamName)}</small>
-                  <small>⚽ <b>${x.p.goals}</b> · 🅰️ <b>${x.p.assists}</b> · ⚠️${x.p.fouls} · 🟨${x.p.yellow} 🟥${x.p.red}</small>
+                  <small>⚽ <b>${x.p.goals}</b> · 🅰️ <b>${x.p.assists}</b> · 🏅${x.p.judgePts} · ⚠️${x.p.fouls} · 🟨${x.p.yellow} 🟥${x.p.red}</small>
                   <small style="color:var(--teal);">${esc(x.note)}</small>
-                </div>
-              `).join('') : `
+                  ${nxt ? `<div class="award-next" style="margin-top:2px;"><span class="nxt-lbl">Next #${5 + i}</span><span><strong>${esc(nxt.p.name)}</strong> (${esc(nxt.p.teamName)} · ${nxt.score})</span></div>` : ''}
+                </div>`;
+              }).join('') : `
                 <div class="ai-pick">
                   <div class="ai-pick-top"><span>⭐ Outfield Players</span><span>Waiting for stats</span></div>
                   <b>No match stats yet</b>
