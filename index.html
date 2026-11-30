@@ -1956,6 +1956,9 @@
         <button class="icon-btn" type="button" id="btn-horn" title="Sound buzzer">
           <svg class="i"><use href="#ic-sound"/></svg>
         </button>
+        <button class="icon-btn" type="button" id="btn-push-toggle" title="Toggle live push notifications to subscribers">
+          <span id="lbl-push-toggle">🔔 Push ON</span>
+        </button>
         <button class="btn btn-sm" type="button" id="btn-match-state">Start match</button>
         <button class="btn btn-sm" type="button" id="btn-next-match" hidden>Next match →</button>
         <button class="btn btn-danger btn-sm" type="button" id="btn-reset-match">Reset</button>
@@ -2330,6 +2333,40 @@
 
       const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const CLIENT_ID = uid();
+      const PUSH_WORKER_URL = 'https://nprc-push.alippalheys-moviebox.workers.dev/';
+      let pushEnabled = true;
+      try { if (localStorage.getItem('nprc.ref.push') === '0') pushEnabled = false; } catch (e) {}
+      function updatePushToggleUi() {
+        const b = document.getElementById('btn-push-toggle');
+        const l = document.getElementById('lbl-push-toggle');
+        if (b) b.classList.toggle('active', pushEnabled);
+        if (l) l.textContent = pushEnabled ? '🔔 Push ON' : '🔕 Push OFF';
+      }
+      const pushToggleBtn = document.getElementById('btn-push-toggle');
+      if (pushToggleBtn) {
+        updatePushToggleUi();
+        pushToggleBtn.addEventListener('click', () => {
+          pushEnabled = !pushEnabled;
+          try { localStorage.setItem('nprc.ref.push', pushEnabled ? '1' : '0'); } catch (e) {}
+          updatePushToggleUi();
+          toast(pushEnabled ? 'Live push alerts enabled' : 'Live push alerts muted (test mode)');
+        });
+      }
+      async function sendMatchPush(title, body) {
+        if (!pushEnabled || !state.linked || !cloud || !cloud.auth || !cloud.auth.currentUser || !canPushCloud()) return;
+        try {
+          const token = await cloud.auth.currentUser.getIdToken();
+          await fetch(PUSH_WORKER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({
+              title,
+              body,
+              url: 'https://noonuprc.com/#t-' + state.linked.tournamentId
+            })
+          });
+        } catch (e) {}
+      }
       const pad2 = n => String(Math.max(0, Math.floor(n))).padStart(2, '0');
       const fmtClock = sec => `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
       const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2531,6 +2568,10 @@
           toast(`Goal · ${scorerName || team.name}${assistName ? ' (Ast: ' + assistName + ')' : ''}`);
         }
         saveState(); render();
+        sendMatchPush(
+          `⚽ GOAL! ${scorerName ? scorerName + ' (' + team.name + ')' : team.name}`,
+          `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name} (${state.period})`
+        );
       }
 
       function promptGoal(teamKey, preselectedScorer = '') {
@@ -2803,6 +2844,12 @@
             actionModal.hidden = true;
             saveState(); render();
             toast(`${penKind} ${scored ? 'scored' : 'missed'}${kicker ? ' by ' + kicker : ''} (${team.name})${resetNote}`);
+            if (scored) {
+              sendMatchPush(
+                `⚽ PENALTY GOAL! ${kicker ? kicker + ' (' + team.name + ')' : team.name}`,
+                `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name} (${state.period})`
+              );
+            }
           };
           body.querySelector('#am-pen-goal').addEventListener('click', () => finish(true));
           body.querySelector('#am-pen-miss').addEventListener('click', () => finish(false));
@@ -3722,6 +3769,10 @@
           pushMatchToMainApp(true).then(ok => {
             if (ok) toast('Match marked completed — updated in main app!');
           });
+          sendMatchPush(
+            `🏁 Full Time · ${state.linked.tournamentName || 'Match Completed'}`,
+            `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name}${penNote}`
+          );
         } else {
           toast('Match marked completed!');
         }
@@ -4065,6 +4116,10 @@
           playBuzzer(300, 520);
           toast('Match started!');
           saveState(); render();
+          sendMatchPush(
+            `⚽ Kick-Off · ${(state.linked && state.linked.tournamentName) || 'Live Match'}`,
+            `${state.teams.home.name} vs ${state.teams.away.name} has started!`
+          );
         } else if (state.status === 'done') {
           if (!isSuperAdmin()) {
             toast('Only Admin can reopen or edit a completed match.');
@@ -4220,6 +4275,10 @@
           addEvent('home', 'info', 'Half-Time', `${state.teams.home.score} – ${state.teams.away.score}`);
           playBuzzer(700, 400);
           toast(`Half-Time break (${state.breakMinutes}m)`);
+          sendMatchPush(
+            `⏱️ Half-Time · ${(state.linked && state.linked.tournamentName) || 'Match Update'}`,
+            `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name}`
+          );
         } else if (state.period === 'Half-Time') {
           state.period = '2nd Half';
           state.status = 'live';
