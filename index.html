@@ -4466,8 +4466,10 @@
         return id.toLowerCase().replace(/[^a-z0-9_-]/g, '-') + (v ? '.r' + v : '') + '@members.' + FB_CONFIG.authDomain;
       }
 
+      // Admins, managers and referees (own Referee Member IDs) can run the panel
+      function canUsePanel(m) { return !!(m && (m.role === 'admin' || m.role === 'manager' || m.role === 'referee')); }
       function canPushCloud() {
-        return !!(cloud.db && cloud.member && (cloud.member.role === 'admin' || cloud.member.role === 'manager'));
+        return !!(cloud.db && cloud.member && canUsePanel(cloud.member));
       }
 
       function updateSyncPill() {
@@ -4984,7 +4986,7 @@
         if (!cloud.member) {
           body.innerHTML = `
             <p style="margin:0;color:var(--fg-muted);font-size:13.5px;">
-              Sign in with your <b>Admin</b> or <b>Manager</b> Member ID to load tournament fixtures and sync live scores &amp; points table.
+              Sign in with your <b>Referee</b>, <b>Manager</b> or <b>Admin</b> Member ID to load tournament fixtures and sync live scores &amp; points table.
             </p>
             <form id="conn-login-form" style="display:grid;gap:10px;">
               <label style="display:grid;gap:4px;">
@@ -5012,7 +5014,7 @@
               const doc = await cloud.db.collection('members').doc(id).get();
               if (!doc.exists) throw new Error('Member ID not found.');
               const m = doc.data();
-              if (m.role !== 'admin' && m.role !== 'manager') throw new Error('Only Admin or Manager accounts can sync matches.');
+              if (!canUsePanel(m)) throw new Error('Only Referee, Manager or Admin accounts can sync matches.');
               await cloud.auth.signInWithEmailAndPassword(fbEmail(id, m.v || 0), pass);
               cloud.member = Object.assign({ id }, m);
               toast(`Signed in as ${m.name || id}`);
@@ -5129,7 +5131,7 @@
         renderConnectModal();
       });
 
-      // Sign-in lock: the panel stays covered until an Admin or Manager signs in
+      // Sign-in lock: the panel stays covered until a Referee, Manager or Admin signs in
       const gate = document.getElementById('gate');
       const gateMsg = document.getElementById('gate-msg');
       const gateForm = document.getElementById('gate-form');
@@ -5137,7 +5139,7 @@
       const gateOut = document.getElementById('gate-out');
       let authChecked = false;
       function updateGate() {
-        const ok = !!(cloud.member && (cloud.member.role === 'admin' || cloud.member.role === 'manager'));
+        const ok = !!(cloud.member && canUsePanel(cloud.member));
         gate.hidden = ok;
         document.body.classList.toggle('locked', !ok);
         if (ok) return;
@@ -5148,10 +5150,10 @@
         }
         if (!cloud.ready || !authChecked) { gateMsg.textContent = 'Checking sign-in…'; gateForm.hidden = true; gateOut.hidden = true; return; }
         if (cloud.user && cloud.member) {
-          gateMsg.textContent = 'You are signed in as ' + (cloud.member.name || cloud.member.id) + '. Only Admin and Manager accounts can use the referee panel.';
+          gateMsg.textContent = 'You are signed in as ' + (cloud.member.name || cloud.member.id) + '. Only Referee, Manager and Admin accounts can use the referee panel.';
           gateForm.hidden = true; gateOut.hidden = false; return;
         }
-        gateMsg.textContent = 'Sign in with your Admin or Manager Member ID to use the referee panel.';
+        gateMsg.textContent = 'Sign in with your Referee Member ID to use the referee panel.';
         gateForm.hidden = false; gateOut.hidden = true;
         document.getElementById('gate-submit').disabled = false;
       }
@@ -5165,7 +5167,7 @@
           const doc = await cloud.db.collection('members').doc(id).get();
           if (!doc.exists) throw new Error('Member ID not found.');
           const m = doc.data();
-          if (m.role !== 'admin' && m.role !== 'manager') throw new Error('Only Admin or Manager accounts can use the referee panel.');
+          if (!canUsePanel(m)) throw new Error('Only Referee, Manager or Admin accounts can use the referee panel.');
           await cloud.auth.signInWithEmailAndPassword(fbEmail(id, m.v || 0), pass);
           cloud.member = Object.assign({ id }, m);
           updateSyncPill(); updateGate();
