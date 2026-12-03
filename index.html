@@ -2396,8 +2396,8 @@
         return state.period === '2nd Half' || state.period === 'Extra Time 2' ? 1 : 0;
       }
 
-      function addEvent(teamKey, type, label, detail = '', player = '', assist = '') {
-        state.events.unshift({
+      function addEvent(teamKey, type, label, detail = '', player = '', assist = '', extra = null) {
+        const ev = {
           id: uid(),
           period: state.period,
           clock: state.period === 'Penalties' ? 'PEN' : fmtClock(state.clockSec),
@@ -2408,7 +2408,9 @@
           detail,
           player,
           assist
-        });
+        };
+        if (extra && typeof extra === 'object') Object.assign(ev, extra);
+        state.events.unshift(ev);
       }
 
       function startSuspension(teamKey, playerName, seconds = 120) {
@@ -2526,8 +2528,8 @@
         }
       });
 
-      // Goal + Assist Recording
-      function recordGoal(teamKey, delta, scorerName = '', assistName = '') {
+      // Goal + Assist + Own Goal Recording
+      function recordGoal(teamKey, delta, scorerName = '', assistName = '', isOwnGoal = false) {
         if (guardEdit()) return;
         const team = state.teams[teamKey];
         if (delta < 0) {
@@ -2540,37 +2542,57 @@
         team.score += 1;
         if (state.status === 'upcoming') state.status = 'live';
 
-        if (scorerName) {
-          const p = team.players.find(x => x.name === scorerName);
-          if (p) p.goals = (p.goals || 0) + 1;
-        }
-        if (assistName) {
-          const a = team.players.find(x => x.name === assistName);
-          if (a) a.assists = (a.assists || 0) + 1;
+        const oppKey = teamKey === 'home' ? 'away' : 'home';
+        const oppTeam = state.teams[oppKey];
+
+        if (!isOwnGoal) {
+          if (scorerName) {
+            const p = team.players.find(x => x.name === scorerName);
+            if (p) p.goals = (p.goals || 0) + 1;
+          }
+          if (assistName) {
+            const a = team.players.find(x => x.name === assistName);
+            if (a) a.assists = (a.assists || 0) + 1;
+          }
         }
 
         let detail = team.name;
-        if (scorerName && assistName) detail = `${scorerName} (Assist: ${assistName}) · ${team.name}`;
+        if (isOwnGoal) {
+          detail = scorerName
+            ? `${scorerName} (OG · ${oppTeam.name}) → ${team.name}`
+            : `Own Goal → ${team.name}`;
+        } else if (scorerName && assistName) detail = `${scorerName} (Assist: ${assistName}) · ${team.name}`;
         else if (scorerName) detail = `${scorerName} · ${team.name}`;
         else if (assistName) detail = `Assist: ${assistName} · ${team.name}`;
 
-        addEvent(teamKey, 'goal', 'Goal', detail, scorerName, assistName);
+        addEvent(
+          teamKey,
+          'goal',
+          isOwnGoal ? 'Own Goal' : 'Goal',
+          detail,
+          scorerName,
+          isOwnGoal ? '' : assistName,
+          isOwnGoal ? { og: true } : null
+        );
 
-        const oppKey = teamKey === 'home' ? 'away' : 'home';
         const mySusp = state.suspensions.filter(s => s.team === teamKey);
         const oppSusp = state.suspensions.filter(s => s.team === oppKey);
         // FIFA Futsal Law 12: if scoring team has MORE players on court than conceding team, end earliest conceding suspension
         if (oppSusp.length > mySusp.length) {
           const cleared = oppSusp[0];
           state.suspensions = state.suspensions.filter(s => s.id !== cleared.id);
-          addEvent(oppKey, 'info', '2-min suspension ended (goal)', `${state.teams[oppKey].name} may bring on a replacement`, cleared.player);
-          toast(`Goal · ${team.name}! ${state.teams[oppKey].name}'s 2:00 penalty ended — replacement may enter.`);
+          addEvent(oppKey, 'info', '2-min suspension ended (goal)', `${oppTeam.name} may bring on a replacement`, cleared.player);
+          toast(`${isOwnGoal ? 'Own Goal' : 'Goal'} · ${team.name}! ${oppTeam.name}'s 2:00 penalty ended — replacement may enter.`);
         } else {
-          toast(`Goal · ${scorerName || team.name}${assistName ? ' (Ast: ' + assistName + ')' : ''}`);
+          toast(isOwnGoal
+            ? `Own Goal · ${scorerName ? scorerName + ' (OG) → ' : ''}${team.name}`
+            : `Goal · ${scorerName || team.name}${assistName ? ' (Ast: ' + assistName + ')' : ''}`);
         }
         saveState(); render();
         sendMatchPush(
-          `⚽ GOAL! ${scorerName ? scorerName + ' (' + team.name + ')' : team.name}`,
+          isOwnGoal
+            ? `⚽ OWN GOAL! ${scorerName ? scorerName + ' (OG) · ' + team.name : team.name}`
+            : `⚽ GOAL! ${scorerName ? scorerName + ' (' + team.name + ')' : team.name}`,
           `${state.teams.home.name} ${state.teams.home.score} – ${state.teams.away.score} ${state.teams.away.name} (${state.period})`
         );
       }
@@ -2578,12 +2600,17 @@
       function promptGoal(teamKey, preselectedScorer = '') {
         if (guardEdit()) return;
         const team = state.teams[teamKey];
+        const oppKey = teamKey === 'home' ? 'away' : 'home';
+        const oppTeam = state.teams[oppKey];
         const eligible = team.players.filter(p => !p.red);
+        const oppEligible = oppTeam.players.filter(p => !p.red);
+        let isOwnGoal = false;
         let selectedScorer = preselectedScorer;
         let selectedAssist = '';
 
         const renderPickerBody = (body, acts) => {
-          const scorerBtns = eligible.map(p =>
+          const list = isOwnGoal ? oppEligible : eligible;
+          const scorerBtns = list.map(p =>
             `<button class="pick-btn ${selectedScorer === p.name ? 'selected' : ''}" type="button" data-scorer="${esc(p.name)}">
               <span class="p-num">${esc(p.num || '–')}</span><span>${esc(p.name)}</span>
             </button>`
@@ -2596,25 +2623,50 @@
           ).join('');
 
           body.innerHTML = `
-            <div class="goal-summary-strip">
-              <span>⚽ Scorer: <b>${esc(selectedScorer || 'None')}</b></span>
-              <span>·</span>
-              <span>🅰️ Assist: <b>${esc(selectedAssist || 'None')}</b></span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--line);">
+              <button class="btn btn-xs ${!isOwnGoal ? '' : 'btn-ghost'}" type="button" id="am-mode-reg" style="justify-content:center;">⚽ Regular Goal</button>
+              <button class="btn btn-xs ${isOwnGoal ? 'btn-live' : 'btn-ghost'}" type="button" id="am-mode-og" style="justify-content:center;">↩️ Own Goal (OG)</button>
+            </div>
+
+            <div class="goal-summary-strip" ${isOwnGoal ? 'style="border-color:color-mix(in srgb,var(--live) 45%,var(--line));background:color-mix(in srgb,var(--live) 10%,var(--bg));"' : ''}>
+              ${isOwnGoal
+                ? `<span>↩️ Own Goal for <b>${esc(team.name)}</b></span><span>·</span><span>Player: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span>`
+                : `<span>⚽ Scorer: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span><span>·</span><span>🅰️ Assist: <b id="am-sum-assist">${esc(selectedAssist || 'None')}</b></span>`}
             </div>
 
             <div style="display:grid;gap:6px;">
-              <p class="kicker">1. WHO SCORED?</p>
-              ${team.players.length ? `<div class="pick-grid">${scorerBtns}</div>` : ''}
-              <input class="input" id="am-scorer-txt" type="text" placeholder="Type scorer name (optional)" value="${esc(selectedScorer)}">
+              <p class="kicker">${isOwnGoal ? `WHO SCORED THE OWN GOAL? (${esc(oppTeam.name)})` : '1. WHO SCORED?'}</p>
+              ${list.length ? `<div class="pick-grid">${scorerBtns}</div>` : ''}
+              <input class="input" id="am-scorer-txt" type="text" placeholder="${isOwnGoal ? 'Type opponent player name (optional)' : 'Type scorer name (optional)'}" value="${esc(selectedScorer)}">
             </div>
 
+            ${isOwnGoal ? `<p style="margin:0;font-size:12px;color:var(--fg-muted);">Adds +1 to <b>${esc(team.name)}</b>'s score and marks <b>(OG)</b> without crediting Top Scorer goals or assists.</p>` : `
             <div style="display:grid;gap:6px;padding-top:8px;border-top:1px dashed var(--line);">
               <p class="kicker">2. WHO ASSISTED? (OPTIONAL)</p>
               ${team.players.length ? `<div class="pick-grid">${assistBtns}</div>` : ''}
               <input class="input" id="am-assist-txt" type="text" placeholder="Type assisted player name (optional)" value="${esc(selectedAssist)}">
-            </div>
+            </div>`}
           `;
 
+          const saveBtn = acts.querySelector('#am-save-goal');
+          if (saveBtn) {
+            saveBtn.textContent = isOwnGoal ? 'Confirm Own Goal (OG)' : 'Confirm Goal';
+            saveBtn.className = isOwnGoal ? 'btn btn-live btn-sm' : 'btn btn-sm';
+          }
+
+          body.querySelector('#am-mode-reg').addEventListener('click', () => {
+            if (!isOwnGoal) return;
+            isOwnGoal = false;
+            selectedScorer = preselectedScorer;
+            renderPickerBody(body, acts);
+          });
+          body.querySelector('#am-mode-og').addEventListener('click', () => {
+            if (isOwnGoal) return;
+            isOwnGoal = true;
+            selectedScorer = '';
+            selectedAssist = '';
+            renderPickerBody(body, acts);
+          });
           body.querySelectorAll('[data-scorer]').forEach(b => {
             b.addEventListener('click', () => {
               selectedScorer = selectedScorer === b.dataset.scorer ? '' : b.dataset.scorer;
@@ -2630,11 +2682,14 @@
           });
           body.querySelector('#am-scorer-txt').addEventListener('input', e => {
             selectedScorer = e.target.value.trim();
-            body.querySelector('.goal-summary-strip b').textContent = selectedScorer || 'None';
+            const elS = body.querySelector('#am-sum-scorer');
+            if (elS) elS.textContent = selectedScorer || 'None';
           });
-          body.querySelector('#am-assist-txt').addEventListener('input', e => {
+          const astInp = body.querySelector('#am-assist-txt');
+          if (astInp) astInp.addEventListener('input', e => {
             selectedAssist = e.target.value.trim();
-            body.querySelectorAll('.goal-summary-strip b')[1].textContent = selectedAssist || 'None';
+            const elA = body.querySelector('#am-sum-assist');
+            if (elA) elA.textContent = selectedAssist || 'None';
           });
         };
 
@@ -2645,7 +2700,7 @@
             renderPickerBody(body, acts);
             acts.querySelector('#am-save-goal').addEventListener('click', () => {
               actionModal.hidden = true;
-              recordGoal(teamKey, 1, selectedScorer, selectedAssist);
+              recordGoal(teamKey, 1, selectedScorer, isOwnGoal ? '' : selectedAssist, isOwnGoal);
             });
           },
           `<button class="btn btn-sm" type="button" id="am-save-goal">Confirm Goal</button>`
@@ -4558,7 +4613,8 @@
           .filter(e => e.type === 'goal' && e.period !== 'Penalties')
           .map(e => {
             const rec = { team: teamIdFor(e.team), player: (e.player || '').trim(), min: e.min || elapsedMinute() };
-            if (e.assist) rec.assist = e.assist;
+            if (e.assist && !e.og) rec.assist = e.assist;
+            if (e.og) rec.og = true;
             return rec;
           });
         const cardsArr = chron
@@ -4635,11 +4691,15 @@
             second: (state.votes && state.votes.second) ? { team: state.votes.second.team, player: state.votes.second.player } : null,
             third: (state.votes && state.votes.third) ? { team: state.votes.third.team, player: state.votes.third.player } : null
           },
-          events: (state.events || []).map(e => ({
-            id: e.id || uid(), period: e.period || '1st Half', clock: e.clock || '00:00', min: e.min || 1,
-            team: e.team || 'home', type: e.type || 'info', label: e.label || '', detail: e.detail || '',
-            player: e.player || '', assist: e.assist || ''
-          }))
+          events: (state.events || []).map(e => {
+            const ev = {
+              id: e.id || uid(), period: e.period || '1st Half', clock: e.clock || '00:00', min: e.min || 1,
+              team: e.team || 'home', type: e.type || 'info', label: e.label || '', detail: e.detail || '',
+              player: e.player || '', assist: e.assist || ''
+            };
+            if (e.og) ev.og = true;
+            return ev;
+          })
         };
 
         // Full-time / completed result -> marks match completed in main app & updates Standings, Top Scorers, POTM & Cards
@@ -4653,7 +4713,8 @@
           delete m.htLeft;
           m.goals = goalsArr.map(g => {
             const o = { team: g.team, player: g.player };
-            if (g.assist) o.assist = g.assist;
+            if (g.assist && !g.og) o.assist = g.assist;
+            if (g.og) o.og = true;
             return o;
           });
           m.cards = cardsArr.map(c => ({ team: c.team, player: c.player, c: c.c }));
@@ -4740,8 +4801,8 @@
           const numVal = isStr ? '' : (item.number != null ? item.number : (item.num != null ? item.num : (item.jersey != null ? item.jersey : '')));
           const id = (!isStr && item.id) ? String(item.id) : (`sq_${teamId}_${idx}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`);
           const prev = prevById.get(id) || prevByName.get(name.toLowerCase());
-          const gCount = srcGoals ? srcGoals.filter(g => String(g.team) === String(teamId) && g.player === name).length : (prev ? prev.goals : 0);
-          const aCount = srcGoals ? srcGoals.filter(g => String(g.team) === String(teamId) && g.assist === name).length : (prev ? prev.assists : 0);
+          const gCount = srcGoals ? srcGoals.filter(g => !g.og && String(g.team) === String(teamId) && g.player === name).length : (prev ? prev.goals : 0);
+          const aCount = srcGoals ? srcGoals.filter(g => !g.og && String(g.team) === String(teamId) && g.assist === name).length : (prev ? prev.assists : 0);
           const yCount = srcCards ? srcCards.filter(c => String(c.team) === String(teamId) && c.player === name && c.c === 'y').length : (prev ? prev.yellow : 0);
           const rCount = srcCards ? srcCards.filter(c => String(c.team) === String(teamId) && c.player === name && c.c === 'r').length : (prev ? prev.red : 0);
           const fCount = playerFoulsMap && playerFoulsMap[name] != null ? Number(playerFoulsMap[name]) || 0 : (prev ? (prev.fouls || 0) : 0);
@@ -5561,9 +5622,10 @@
             return perMatch.get(p.key);
           };
 
-          // Goals & assists (prefer completed m.goals, else m.lgoals)
+          // Goals & assists (prefer completed m.goals, else m.lgoals; exclude Own Goals from individual scorer stats)
           const srcGoals = isPlayed ? (m.goals || []) : (m.lgoals || []);
           srcGoals.forEach(g => {
+            if (g.og) { totalGoals++; return; }
             const r = getRec(g.team, g.player);
             if (r) { r.goals++; r.p.goals++; if (m.ko) r.p.koImpact += 2; totalGoals++; }
             if (g.assist) {
