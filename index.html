@@ -2528,6 +2528,7 @@
 
       // Goal + Assist Recording
       function recordGoal(teamKey, delta, scorerName = '', assistName = '') {
+        if (guardEdit()) return;
         const team = state.teams[teamKey];
         if (delta < 0) {
           if (team.score <= 0) return;
@@ -2575,6 +2576,7 @@
       }
 
       function promptGoal(teamKey, preselectedScorer = '') {
+        if (guardEdit()) return;
         const team = state.teams[teamKey];
         const eligible = team.players.filter(p => !p.red);
         let selectedScorer = preselectedScorer;
@@ -3562,9 +3564,9 @@
           promptPenalty(oppKey, '10m Free Kick', teamKey);
         });
         const gkChg = container.querySelector('[data-gk-chg]');
-        if (gkChg) gkChg.addEventListener('click', () => promptSelectGK(teamKey, false));
+        if (gkChg) gkChg.addEventListener('click', () => { if (guardEdit()) return; promptSelectGK(teamKey, false); });
         container.querySelectorAll('[data-save]').forEach(b => {
-          b.addEventListener('click', () => recordSave(teamKey, '', Number(b.dataset.save)));
+          b.addEventListener('click', () => { if (guardEdit()) return; recordSave(teamKey, '', Number(b.dataset.save)); });
         });
         container.querySelector('[data-to]').addEventListener('click', () => {
           if (guardEdit()) return;
@@ -4577,6 +4579,7 @@
         m.lcards = cardsArr;
         m.half = state.period === 'Half-Time' ? 'ht' : (state.period === '2nd Half' || state.period.startsWith('Extra') ? '2' : '1');
         if (isLiveOrDone && !m.kickAt) m.kickAt = state.kickAt || Date.now();
+        if (!isLiveOrDone) { delete m.kickAt; delete m.doneAt; }
         if (state.htAt) m.htAt = state.htAt;
         // Half-time break clock for the site: an end time while it runs, the time left while paused
         if (state.period === 'Half-Time') {
