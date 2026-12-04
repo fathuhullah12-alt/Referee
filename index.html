@@ -1329,6 +1329,104 @@
       font-size: 13px;
     }
     .goal-summary-strip b { color: var(--fg); }
+    .gs-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .gs-pill.goal {
+      background: color-mix(in srgb, #10b981 16%, var(--bg));
+      border-color: color-mix(in srgb, #10b981 45%, var(--line));
+      color: #10b981;
+    }
+    .gs-pill.goal b { color: var(--fg); }
+    .gs-pill.assist {
+      background: color-mix(in srgb, #38bdf8 16%, var(--bg));
+      border-color: color-mix(in srgb, #38bdf8 48%, var(--line));
+      color: #0284c7;
+    }
+    [data-theme="dark"] .gs-pill.assist, :root:not([data-theme="light"]) .gs-pill.assist { color: #38bdf8; }
+    .gs-pill.assist b { color: var(--fg); }
+    .gs-pill.og {
+      background: color-mix(in srgb, var(--live) 16%, var(--bg));
+      border-color: color-mix(in srgb, var(--live) 48%, var(--line));
+      color: var(--live);
+    }
+    .gs-pill.og b { color: var(--fg); }
+    .pick-sec {
+      display: grid;
+      gap: 8px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      border-left-width: 4px;
+    }
+    .pick-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pick-sec-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font: 800 11px/1.2 var(--font-body);
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+    .pick-sec-goal {
+      border-color: color-mix(in srgb, #10b981 36%, var(--line));
+      border-left-color: #10b981;
+      background: color-mix(in srgb, #10b981 8%, var(--bg));
+    }
+    .pick-sec-goal .pick-sec-badge { background: #10b981; color: #fff; }
+    .pick-sec-goal .pick-btn:hover { border-color: #10b981; }
+    .pick-sec-goal .pick-btn.selected {
+      border-color: #10b981;
+      background: color-mix(in srgb, #10b981 24%, var(--field));
+      box-shadow: 0 0 0 2px color-mix(in srgb, #10b981 40%, transparent);
+    }
+    .pick-sec-assist {
+      border-color: color-mix(in srgb, #38bdf8 36%, var(--line));
+      border-left-color: #38bdf8;
+      background: color-mix(in srgb, #38bdf8 8%, var(--bg));
+    }
+    .pick-sec-assist .pick-sec-badge { background: #0284c7; color: #fff; }
+    .pick-sec-assist .pick-btn:hover { border-color: #38bdf8; }
+    .pick-sec-assist .pick-btn.selected {
+      border-color: #38bdf8;
+      background: color-mix(in srgb, #38bdf8 24%, var(--field));
+      box-shadow: 0 0 0 2px color-mix(in srgb, #38bdf8 40%, transparent);
+    }
+    .pick-sec-og {
+      border-color: color-mix(in srgb, var(--live) 38%, var(--line));
+      border-left-color: var(--live);
+      background: color-mix(in srgb, var(--live) 8%, var(--bg));
+    }
+    .pick-sec-og .pick-sec-badge { background: var(--live); color: #fff; }
+    .pick-sec-og .pick-btn:hover { border-color: var(--live); }
+    .pick-sec-og .pick-btn.selected {
+      border-color: var(--live);
+      background: color-mix(in srgb, var(--live) 22%, var(--field));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--live) 38%, transparent);
+    }
+    .pick-tag {
+      margin-left: auto;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--fg) 10%, transparent);
+      color: var(--fg-muted);
+    }
 
     /* Match Report Document */
     .report-doc { display: grid; gap: 14px; }
@@ -2629,14 +2727,17 @@
           const scorerBtns = list.map(p =>
             `<button class="pick-btn ${selectedScorer === p.name ? 'selected' : ''}" type="button" data-scorer="${esc(p.name)}">
               <span class="p-num">${esc(p.num || '–')}</span><span>${esc(p.name)}</span>
+              ${selectedScorer === p.name ? `<span class="pick-tag">${isOwnGoal ? 'OG' : '⚽'}</span>` : ''}
             </button>`
           ).join('');
 
-          const assistBtns = eligible.map(p =>
-            `<button class="pick-btn ${selectedAssist === p.name ? 'selected' : ''}" type="button" data-assist="${esc(p.name)}" ${selectedScorer && selectedScorer === p.name ? 'disabled' : ''}>
+          const assistBtns = eligible.map(p => {
+            const isSameAsScorer = !!(selectedScorer && selectedScorer === p.name);
+            return `<button class="pick-btn ${selectedAssist === p.name ? 'selected' : ''}" type="button" data-assist="${esc(p.name)}" ${isSameAsScorer ? 'disabled' : ''}>
               <span class="p-num">${esc(p.num || '–')}</span><span>${esc(p.name)}</span>
-            </button>`
-          ).join('');
+              ${isSameAsScorer ? '<span class="pick-tag">Scorer</span>' : (selectedAssist === p.name ? '<span class="pick-tag">🅰️</span>' : '')}
+            </button>`;
+          }).join('');
 
           body.innerHTML = `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--line);">
@@ -2644,21 +2745,27 @@
               <button class="btn btn-xs ${isOwnGoal ? 'btn-live' : 'btn-ghost'}" type="button" id="am-mode-og" style="justify-content:center;">↩️ Own Goal (OG)</button>
             </div>
 
-            <div class="goal-summary-strip" ${isOwnGoal ? 'style="border-color:color-mix(in srgb,var(--live) 45%,var(--line));background:color-mix(in srgb,var(--live) 10%,var(--bg));"' : ''}>
+            <div class="goal-summary-strip">
               ${isOwnGoal
-                ? `<span>↩️ Own Goal for <b>${esc(team.name)}</b></span><span>·</span><span>Player: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span>`
-                : `<span>⚽ Scorer: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span><span>·</span><span>🅰️ Assist: <b id="am-sum-assist">${esc(selectedAssist || 'None')}</b></span>`}
+                ? `<span class="gs-pill og">↩️ Own Goal for <b>${esc(team.name)}</b></span><span class="gs-pill og">Player: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span>`
+                : `<span class="gs-pill goal">⚽ Scorer: <b id="am-sum-scorer">${esc(selectedScorer || 'None')}</b></span><span class="gs-pill assist">🅰️ Assist: <b id="am-sum-assist">${esc(selectedAssist || 'None')}</b></span>`}
             </div>
 
-            <div style="display:grid;gap:6px;">
-              <p class="kicker">${isOwnGoal ? `WHO SCORED THE OWN GOAL? (${esc(oppTeam.name)})` : '1. WHO SCORED?'}</p>
+            <div class="pick-sec ${isOwnGoal ? 'pick-sec-og' : 'pick-sec-goal'}">
+              <div class="pick-sec-head">
+                <span class="pick-sec-badge">${isOwnGoal ? '↩️ Own Goal (OG)' : '⚽ 1. Goal Scorer'}</span>
+                <small style="color:var(--fg-muted);font-size:11.5px;">${isOwnGoal ? esc(oppTeam.name) : esc(team.name)}</small>
+              </div>
               ${list.length ? `<div class="pick-grid">${scorerBtns}</div>` : ''}
-              <input class="input" id="am-scorer-txt" type="text" placeholder="${isOwnGoal ? 'Type opponent player name (optional)' : 'Type scorer name (optional)'}" value="${esc(selectedScorer)}">
+              <input class="input" id="am-scorer-txt" type="text" placeholder="${isOwnGoal ? 'Type opponent player name (optional)' : 'Type goal scorer name (optional)'}" value="${esc(selectedScorer)}">
             </div>
 
             ${isOwnGoal ? `<p style="margin:0;font-size:12px;color:var(--fg-muted);">Adds +1 to <b>${esc(team.name)}</b>'s score and marks <b>(OG)</b> without crediting Top Scorer goals or assists.</p>` : `
-            <div style="display:grid;gap:6px;padding-top:8px;border-top:1px dashed var(--line);">
-              <p class="kicker">2. WHO ASSISTED? (OPTIONAL)</p>
+            <div class="pick-sec pick-sec-assist">
+              <div class="pick-sec-head">
+                <span class="pick-sec-badge">🅰️ 2. Assisted By</span>
+                <small style="color:var(--fg-muted);font-size:11.5px;">Optional</small>
+              </div>
               ${team.players.length ? `<div class="pick-grid">${assistBtns}</div>` : ''}
               <input class="input" id="am-assist-txt" type="text" placeholder="Type assisted player name (optional)" value="${esc(selectedAssist)}">
             </div>`}
