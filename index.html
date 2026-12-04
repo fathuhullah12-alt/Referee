@@ -1155,6 +1155,22 @@
       flex: none;
     }
     .ev-del:hover { background: var(--rose-bg); color: var(--rose-fg); }
+    .ev-acts { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+    .ev-edit {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 0;
+      background: transparent;
+      color: var(--fg-dim);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex: none;
+      transition: background .15s, color .15s;
+    }
+    .ev-edit:hover { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal); }
+    .ev-edit svg { width: 13px; height: 13px; display: block; }
 
     .empty-note {
       margin: 0;
@@ -4083,6 +4099,11 @@
             else if (ev.type === 'save') ic = '🧤';
             else if (ev.type === 'penalty') ic = '🎯';
             else if (ev.type === 'timeout') ic = '⏱️';
+            const canEditEv = isSuperAdmin() && (ev.type === 'goal' || ev.type === 'yellow' || ev.type === 'red');
+            const editBtn = canEditEv
+              ? `<button class="ev-edit" type="button" data-ev-edit="${ev.id}" title="Edit event (Admin)" aria-label="Edit event"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>`
+              : '';
+            const delBtn = locked ? '' : `<button class="ev-del" type="button" data-ev-del="${ev.id}" title="Remove event" aria-label="Remove event">×</button>`;
             return `
               <li class="ev-item">
                 <span class="ev-time">${esc(ev.clock)}</span>
@@ -4091,18 +4112,248 @@
                   <b>${esc(ev.label)}</b>
                   <small>${ev.detail ? esc(ev.detail) : esc(ev.period)}</small>
                 </span>
-                ${locked ? '' : `<button class="ev-del" type="button" data-ev-del="${ev.id}" aria-label="Remove event">×</button>`}
+                ${(editBtn || delBtn) ? `<span class="ev-acts">${editBtn}${delBtn}</span>` : ''}
               </li>
             `;
           }).join('');
           return head + rows;
         }).join('');
 
+        list.querySelectorAll('[data-ev-edit]').forEach(b => b.addEventListener('click', () => {
+          promptEditEvent(b.dataset.evEdit);
+        }));
+
         list.querySelectorAll('[data-ev-del]').forEach(b => b.addEventListener('click', () => {
           if (guardEdit()) return;
           state.events = state.events.filter(x => x.id !== b.dataset.evDel);
           saveState(); renderEvents();
         }));
+      }
+
+      // Recalculate player & official goal/assist/card tallies cleanly from state.events after an Admin edit
+      function recalcStatsFromEvents() {
+        ['home', 'away'].forEach(k => {
+          const tm = state.teams[k];
+          (tm.players || []).forEach(p => { p.goals = 0; p.assists = 0; p.yellow = 0; p.red = 0; });
+          (tm.officials || []).forEach(o => { o.yellow = 0; o.red = 0; });
+        });
+        (state.events || []).forEach(e => {
+          const tm = state.teams[e.team];
+          if (!tm) return;
+          if (e.type === 'goal' && !e.og && e.period !== 'Penalties') {
+            if (e.player) {
+              const p = (tm.players || []).find(x => x.name === e.player);
+              if (p) p.goals = (p.goals || 0) + 1;
+            }
+            if (e.assist) {
+              const a = (tm.players || []).find(x => x.name === e.assist);
+              if (a) a.assists = (a.assists || 0) + 1;
+            }
+          } else if (e.type === 'yellow' || e.type === 'red') {
+            if (!e.player) return;
+            const p = (tm.players || []).find(x => x.name === e.player);
+            if (p) {
+              if (e.type === 'red') p.red = (p.red || 0) + 1;
+              else p.yellow = (p.yellow || 0) + 1;
+            } else {
+              const o = (tm.officials || []).find(x => x.name === e.player);
+              if (o) {
+                if (e.type === 'red') o.red = (o.red || 0) + 1;
+                else o.yellow = (o.yellow || 0) + 1;
+              }
+            }
+          }
+        });
+      }
+
+      // Admin in-place editor for Goal, Own Goal, Yellow Card, and Red Card events
+      function promptEditEvent(evId) {
+        if (!isSuperAdmin()) {
+          toast('Only Admin can edit match events.');
+          return;
+        }
+        const ev = (state.events || []).find(x => x.id === evId);
+        if (!ev) return;
+        const isGoal = ev.type === 'goal';
+        const origTeam = ev.team || 'home';
+
+        let editTeam = origTeam;
+        let editOg = !!ev.og;
+        let editCardType = ev.type === 'red' ? 'red' : 'yellow';
+        let editPlayer = ev.player || '';
+        let editAssist = ev.assist || '';
+        let editPeriod = ev.period || '1st Half';
+        let editClock = ev.clock || '00:00';
+        let editMin = ev.min != null ? String(ev.min) : '';
+
+        const periods = ['1st Half', '2nd Half', 'Extra Time 1', 'Extra Time 2', 'Penalties'];
+        const playerOpts = (teamKey, includeOfficials) => {
+          const tm = state.teams[teamKey];
+          const pList = (tm && tm.players || []).map(p =>
+            `<option value="${esc(p.name)}" ${editPlayer === p.name ? 'selected' : ''}>${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}</option>`
+          ).join('');
+          const oList = includeOfficials ? (tm && tm.officials || []).map(o =>
+            `<option value="${esc(o.name)}" ${editPlayer === o.name ? 'selected' : ''}>${esc(o.role || 'Official')}: ${esc(o.name)}</option>`
+          ).join('') : '';
+          return `<option value="">— None / Unspecified —</option>`
+            + (pList ? `<optgroup label="Players (${esc(tm.name)})">${pList}</optgroup>` : '')
+            + (oList ? `<optgroup label="Team Officials">${oList}</optgroup>` : '');
+        };
+        const assistOpts = (teamKey) => {
+          const tm = state.teams[teamKey];
+          const pList = (tm && tm.players || []).map(p =>
+            `<option value="${esc(p.name)}" ${editAssist === p.name ? 'selected' : ''}>${p.num ? '#' + esc(p.num) + ' ' : ''}${esc(p.name)}</option>`
+          ).join('');
+          return `<option value="">— No assist —</option>${pList}`;
+        };
+
+        const renderForm = (body) => {
+          const oppTeamKey = editTeam === 'home' ? 'away' : 'home';
+          const pickerTeamKey = (isGoal && editOg) ? oppTeamKey : editTeam;
+          body.innerHTML = `
+            <div style="display:grid;gap:10px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">${isGoal ? 'Team (Gets Goal)' : 'Team'}</span>
+                  <select class="input" id="ee-team">
+                    <option value="home" ${editTeam === 'home' ? 'selected' : ''}>${esc(state.teams.home.name)}</option>
+                    <option value="away" ${editTeam === 'away' ? 'selected' : ''}>${esc(state.teams.away.name)}</option>
+                  </select>
+                </label>
+                ${isGoal ? `
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">Goal Type</span>
+                  <select class="input" id="ee-og">
+                    <option value="0" ${!editOg ? 'selected' : ''}>⚽ Regular Goal</option>
+                    <option value="1" ${editOg ? 'selected' : ''}>↩️ Own Goal (OG)</option>
+                  </select>
+                </label>` : `
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">Card Type</span>
+                  <select class="input" id="ee-card">
+                    <option value="yellow" ${editCardType === 'yellow' ? 'selected' : ''}>🟨 Yellow Card</option>
+                    <option value="red" ${editCardType === 'red' ? 'selected' : ''}>🟥 Red Card</option>
+                  </select>
+                </label>`}
+              </div>
+
+              <label style="display:grid;gap:4px;">
+                <span class="kicker">${isGoal ? (editOg ? `Own Goal Player (${esc(state.teams[oppTeamKey].name)})` : 'Scorer') : 'Player / Official'}</span>
+                <select class="input" id="ee-player-sel">${playerOpts(pickerTeamKey, !isGoal)}</select>
+                <input class="input" id="ee-player-txt" type="text" placeholder="Or type name" value="${esc(editPlayer)}">
+              </label>
+
+              ${(isGoal && !editOg) ? `
+              <label style="display:grid;gap:4px;">
+                <span class="kicker">Assist (Optional)</span>
+                <select class="input" id="ee-assist-sel">${assistOpts(editTeam)}</select>
+                <input class="input" id="ee-assist-txt" type="text" placeholder="Or type assist name" value="${esc(editAssist)}">
+              </label>` : ''}
+
+              <div style="display:grid;grid-template-columns:1.4fr 1fr .8fr;gap:8px;">
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">Period</span>
+                  <select class="input" id="ee-period">
+                    ${periods.map(p => `<option value="${esc(p)}" ${editPeriod === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+                  </select>
+                </label>
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">Clock</span>
+                  <input class="input" id="ee-clock" type="text" value="${esc(editClock)}" placeholder="12:34">
+                </label>
+                <label style="display:grid;gap:4px;">
+                  <span class="kicker">Min</span>
+                  <input class="input" id="ee-min" type="number" min="1" max="120" value="${esc(editMin)}" placeholder="15">
+                </label>
+              </div>
+            </div>
+          `;
+
+          body.querySelector('#ee-team').addEventListener('change', e => {
+            editTeam = e.target.value;
+            editPlayer = '';
+            editAssist = '';
+            renderForm(body);
+          });
+          const ogSel = body.querySelector('#ee-og');
+          if (ogSel) ogSel.addEventListener('change', e => {
+            editOg = e.target.value === '1';
+            editPlayer = '';
+            if (editOg) editAssist = '';
+            renderForm(body);
+          });
+          const cardSel = body.querySelector('#ee-card');
+          if (cardSel) cardSel.addEventListener('change', e => { editCardType = e.target.value; });
+
+          const pSel = body.querySelector('#ee-player-sel');
+          const pTxt = body.querySelector('#ee-player-txt');
+          pSel.addEventListener('change', () => { editPlayer = pSel.value; pTxt.value = editPlayer; });
+          pTxt.addEventListener('input', () => { editPlayer = pTxt.value.trim(); });
+
+          const aSel = body.querySelector('#ee-assist-sel');
+          const aTxt = body.querySelector('#ee-assist-txt');
+          if (aSel && aTxt) {
+            aSel.addEventListener('change', () => { editAssist = aSel.value; aTxt.value = editAssist; });
+            aTxt.addEventListener('input', () => { editAssist = aTxt.value.trim(); });
+          }
+
+          body.querySelector('#ee-period').addEventListener('change', e => { editPeriod = e.target.value; });
+          body.querySelector('#ee-clock').addEventListener('input', e => { editClock = e.target.value.trim(); });
+          body.querySelector('#ee-min').addEventListener('input', e => { editMin = e.target.value.trim(); });
+        };
+
+        openModal(
+          isGoal ? 'Edit Goal Event (Admin)' : 'Edit Card Event (Admin)',
+          '',
+          (body, acts) => {
+            renderForm(body);
+            acts.querySelector('#am-save-ev').addEventListener('click', () => {
+              const tm = state.teams[editTeam];
+              const oppTm = state.teams[editTeam === 'home' ? 'away' : 'home'];
+              if (isGoal && editTeam !== origTeam && ev.period !== 'Penalties') {
+                state.teams[origTeam].score = Math.max(0, (state.teams[origTeam].score || 0) - 1);
+                state.teams[editTeam].score = (state.teams[editTeam].score || 0) + 1;
+              }
+              ev.team = editTeam;
+              ev.player = editPlayer;
+              ev.period = editPeriod;
+              ev.clock = editClock || ev.clock || '00:00';
+              if (editMin !== '' && isFinite(Number(editMin))) ev.min = Math.max(1, Math.floor(Number(editMin)));
+
+              if (isGoal) {
+                ev.assist = editOg ? '' : editAssist;
+                if (editOg) ev.og = true; else delete ev.og;
+                ev.label = editOg ? 'Own Goal' : 'Goal';
+                if (editOg) {
+                  ev.detail = editPlayer ? `${editPlayer} (OG · ${oppTm.name}) → ${tm.name}` : `Own Goal → ${tm.name}`;
+                } else if (editPlayer && editAssist) {
+                  ev.detail = `${editPlayer} (Assist: ${editAssist}) · ${tm.name}`;
+                } else if (editPlayer) {
+                  ev.detail = `${editPlayer} · ${tm.name}`;
+                } else if (editAssist) {
+                  ev.detail = `Assist: ${editAssist} · ${tm.name}`;
+                } else {
+                  ev.detail = tm.name;
+                }
+              } else {
+                ev.type = editCardType;
+                ev.label = editCardType === 'red' ? 'Red card' : 'Yellow card';
+                const off = (tm.officials || []).find(o => o.name === editPlayer);
+                ev.detail = editPlayer
+                  ? (off ? `${editPlayer} (${off.role || 'Official'} · ${tm.name})` : `${editPlayer} (${tm.name})`)
+                  : tm.name;
+              }
+
+              recalcStatsFromEvents();
+              actionModal.hidden = true;
+              saveState(true);
+              render();
+              if (state.linked && canPushCloud()) pushMatchToMainApp(true);
+              toast('Event updated & stats synced!');
+            });
+          },
+          `<button class="btn btn-sm" type="button" id="am-save-ev">Save Changes</button>`
+        );
       }
 
       function render() {
