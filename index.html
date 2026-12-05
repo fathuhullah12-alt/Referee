@@ -1756,6 +1756,38 @@
       margin-left: 5px;
       vertical-align: middle;
     }
+    .cap-tag {
+      display: inline-grid;
+      place-items: center;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 5px;
+      background: linear-gradient(145deg, #f59e0b, #d97706);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: .02em;
+      margin-left: 5px;
+      vertical-align: middle;
+      box-shadow: 0 1px 4px rgba(217, 119, 6, .35);
+    }
+    .p-act.is-cap {
+      background: color-mix(in srgb, #f59e0b 24%, var(--field));
+      border-color: #f59e0b;
+      color: #d97706;
+      font-weight: 900;
+    }
+    .cap-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 11px;
+      border: 1px solid color-mix(in srgb, #f59e0b 32%, var(--line));
+      background: color-mix(in srgb, #f59e0b 7%, var(--field));
+    }
     .ai-box {
       flex: none;
       border-radius: 16px;
@@ -2407,6 +2439,7 @@
               score: 0,
               fouls: 0,
               gk: '',
+              captain: '',
               timeouts: [false, false],
               players: [],
               officials: []
@@ -2418,6 +2451,7 @@
               score: 0,
               fouls: 0,
               gk: '',
+              captain: '',
               timeouts: [false, false],
               players: [],
               officials: []
@@ -3207,6 +3241,57 @@
         );
       }
 
+      function setCaptain(teamKey, nm) {
+        if (guardEdit()) return;
+        const team = state.teams[teamKey];
+        if (!team) return;
+        const clean = (nm || '').trim();
+        if (team.captain === clean) return;
+        const prev = team.captain;
+        team.captain = clean;
+        if (clean) {
+          addEvent(teamKey, 'info', prev ? 'Captain changed' : 'Captain set', `${clean} (C) · ${team.name}`, clean);
+          toast(`© Captain: ${clean}`);
+        } else if (prev) {
+          addEvent(teamKey, 'info', 'Captain cleared', `${prev} · ${team.name}`, prev);
+          toast('Captain cleared');
+        }
+        saveState(); render();
+      }
+
+      function promptSelectCaptain(teamKey) {
+        if (guardEdit()) return;
+        const team = state.teams[teamKey];
+        const eligible = team.players.filter(p => !p.red);
+        const btns = eligible.map(p =>
+          `<button class="pick-btn ${team.captain === p.name ? 'selected' : ''}" type="button" data-cap-pick="${esc(p.name)}">
+            <span class="p-num">${esc(p.num || '–')}</span>
+            <span>${esc(p.name)}${team.captain === p.name ? ' <span class="cap-tag">C</span>' : ''}</span>
+          </button>`
+        ).join('');
+
+        openModal(
+          `Select / Switch Captain · ${team.name}`,
+          `<p style="margin:0;color:var(--fg-muted);font-size:13px;">Pick the team captain. You can switch the captain armband anytime during the match.</p>
+           ${btns ? `<div class="pick-grid">${btns}</div>` : '<p class="empty-note">No eligible players on roster.</p>'}
+           <input class="input" id="am-cap-custom" type="text" placeholder="Or type captain name" value="${esc(team.captain || '')}">`,
+          (body, acts) => {
+            body.querySelectorAll('[data-cap-pick]').forEach(b => {
+              b.addEventListener('click', () => {
+                actionModal.hidden = true;
+                setCaptain(teamKey, b.dataset.capPick);
+              });
+            });
+            acts.querySelector('#am-cap-ok').addEventListener('click', () => {
+              const nm = body.querySelector('#am-cap-custom').value.trim();
+              actionModal.hidden = true;
+              setCaptain(teamKey, nm);
+            });
+          },
+          `<button class="btn btn-sm" type="button" id="am-cap-ok">Set Captain</button>`
+        );
+      }
+
       // Penalty Shootout Logic (No Time Limit!)
       function shootoutStats() {
         const kicks = state.shootout.kicks || [];
@@ -3690,6 +3775,13 @@
             </div>
           </div>
 
+          <div class="cap-box">
+            <div class="gk-left">
+              <span class="gk-name" title="${esc(t.captain ? 'Captain: ' + t.captain : 'No Captain selected yet')}"><span class="cap-tag" style="margin-left:0;margin-right:5px;">C</span>${t.captain ? esc(t.captain) : '<small>Set Captain</small>'}</span>
+            </div>
+            <button class="btn btn-ghost btn-xs" type="button" data-cap-chg="1" ${locked ? 'disabled' : ''} title="Select or switch captain">${t.captain ? 'Switch' : 'Pick'}</button>
+          </div>
+
           <div class="action-grid">
             <div class="act-tip-wrap">
               <button class="act-btn ${toUsed ? 'to-used' : ''}" type="button" data-to="1" ${(!toAllowed || toUsed) ? 'disabled' : ''} title="${toUsed ? '1 time-out per half already used' : toAllowed ? 'Take 1-minute time-out (1 per half)' : 'No time-outs in this period'}">${(state.period === '1st Half' || state.period === '2nd Half') ? `TO · ${halfLbl}${toUsed ? ' ✓' : ''}` : 'No TO'}</button>
@@ -3743,6 +3835,8 @@
         });
         const gkChg = container.querySelector('[data-gk-chg]');
         if (gkChg) gkChg.addEventListener('click', () => { if (guardEdit()) return; promptSelectGK(teamKey, false); });
+        const capChg = container.querySelector('[data-cap-chg]');
+        if (capChg) capChg.addEventListener('click', () => { if (guardEdit()) return; promptSelectCaptain(teamKey); });
         container.querySelectorAll('[data-save]').forEach(b => {
           b.addEventListener('click', () => { if (guardEdit()) return; recordSave(teamKey, '', Number(b.dataset.save)); });
         });
@@ -3773,15 +3867,17 @@
           if (p.yellow) badges.push(`<i class="bk bk-y" style="width:7px;height:10px;"></i>×${p.yellow}`);
           if (p.red) badges.push(`<i class="bk bk-r" style="width:7px;height:10px;"></i>Out`);
           const isActiveGk = t.gk && t.gk === p.name;
+          const isCaptain = t.captain && t.captain === p.name;
           return `
             <li class="player-row ${p.red ? 'sent-off' : ''}">
               <span class="p-num">${esc(p.num || '–')}</span>
               ${pAvatarHtml(p.photo, p.name)}
               <span class="p-name">
-                <b>${esc(p.name)}${isActiveGk ? '<span class="gk-tag">GK</span>' : ''}</b>
+                <b>${esc(p.name)}${isCaptain ? '<span class="cap-tag" title="Team Captain">C</span>' : ''}${isActiveGk ? '<span class="gk-tag">GK</span>' : ''}</b>
                 ${badges.length ? `<span class="p-badges">${badges.join(' ')}</span>` : ''}
               </span>
               <span class="p-acts">
+                <button class="p-act ${isCaptain ? 'is-cap' : ''}" type="button" data-pcap="${esc(p.id)}" title="${locked ? 'Match completed' : p.red ? 'Sent off' : isCaptain ? 'Current Captain' : 'Set as Captain'}" ${locked || p.red ? 'disabled' : ''}>C</button>
                 <button class="p-act" type="button" data-pg="${esc(p.id)}" title="${locked ? 'Match completed' : p.red ? 'Sent off — cannot return' : 'Goal (choose assist)'}" ${locked || p.red ? 'disabled' : ''}>⚽</button>
                 <button class="p-act" type="button" data-psv="${esc(p.id)}" title="${locked ? 'Match completed' : p.red ? 'Sent off' : 'GK Save (also sets player as GK)'}" ${locked || p.red ? 'disabled' : ''}>🧤</button>
                 <button class="p-act" type="button" data-py="${esc(p.id)}" title="${locked ? 'Match completed' : p.red ? 'Sent off' : 'Yellow card'}" ${locked || p.red ? 'disabled' : ''}><i class="bk bk-y" style="width:7px;height:10px;"></i></button>
@@ -3849,6 +3945,11 @@
           toast(`Added ${name} to ${t.name}`);
         });
 
+        container.querySelectorAll('[data-pcap]').forEach(b => b.addEventListener('click', () => {
+          if (guardEdit()) return;
+          const p = t.players.find(x => x.id === b.dataset.pcap);
+          if (p) setCaptain(teamKey, p.name);
+        }));
         container.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => {
           if (guardEdit()) return;
           const p = t.players.find(x => x.id === b.dataset.pg);
@@ -5031,6 +5132,7 @@
           swapped: !!state.swapped,
           timeout: state.timeout ? { team: state.timeout.team, sec: state.timeout.sec } : null,
           gk: { h: state.teams.home.gk || '', a: state.teams.away.gk || '' },
+          captain: { h: state.teams.home.captain || '', a: state.teams.away.captain || '' },
           fouls: { h: state.teams.home.fouls, a: state.teams.away.fouls },
           timeouts: {
             h: [!!state.teams.home.timeouts[0], !!state.teams.home.timeouts[1]],
@@ -5343,6 +5445,7 @@
           score: isPlayed ? m.hs : (m.lh || 0),
           fouls: (ref && ref.fouls && ref.fouls.h != null) ? ref.fouls.h : ((m.fouls && m.fouls.h) || 0),
           gk: (ref && ref.gk && ref.gk.h) || '',
+          captain: (ref && ref.captain && ref.captain.h) || '',
           timeouts: toArr(ref && ref.timeouts && ref.timeouts.h, (m.timeouts && m.timeouts.h) || 0),
           players: mapPlayers(homeTeam, m.home, pfHome, psHome),
           officials: extractSquadOfficials(homeTeam, m.home, srcCards)
@@ -5354,6 +5457,7 @@
           score: isPlayed ? m.as : (m.la || 0),
           fouls: (ref && ref.fouls && ref.fouls.a != null) ? ref.fouls.a : ((m.fouls && m.fouls.a) || 0),
           gk: (ref && ref.gk && ref.gk.a) || '',
+          captain: (ref && ref.captain && ref.captain.a) || '',
           timeouts: toArr(ref && ref.timeouts && ref.timeouts.a, (m.timeouts && m.timeouts.a) || 0),
           players: mapPlayers(awayTeam, m.away, pfAway, psAway),
           officials: extractSquadOfficials(awayTeam, m.away, srcCards)
