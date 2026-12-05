@@ -738,13 +738,76 @@
       gap: 6px;
       align-items: center;
     }
-    .period-select {
-      text-align: center;
-      font: 800 16px var(--font-display);
+    .period-dd { position: relative; min-width: 0; }
+    .period-dd-btn {
+      width: 100%;
+      min-height: 40px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font: 800 16px/1.1 var(--font-display);
       letter-spacing: .05em;
       text-transform: uppercase;
       cursor: pointer;
+      transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
     }
+    .period-dd-btn:hover:not(:disabled),
+    .period-dd-btn[aria-expanded="true"] {
+      border-color: var(--teal);
+      background: color-mix(in srgb, var(--teal) 10%, var(--field));
+      box-shadow: 0 0 0 3px var(--teal-ring);
+    }
+    .period-dd-btn:disabled { opacity: .55; cursor: not-allowed; }
+    .period-dd-lbl { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .period-dd-chev { flex: none; display: inline-flex; color: var(--fg-muted); transition: transform .18s ease, color .15s ease; }
+    .period-dd-btn[aria-expanded="true"] .period-dd-chev { transform: rotate(180deg); color: var(--teal); }
+    .period-dd-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      z-index: 60;
+      padding: 6px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      box-shadow: 0 18px 38px -12px rgba(0, 0, 0, .48);
+      display: grid;
+      gap: 3px;
+    }
+    .period-dd-menu[hidden] { display: none; }
+    .period-dd-opt {
+      width: 100%;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--fg);
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font: 800 14.5px/1.2 var(--font-display);
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      cursor: pointer;
+      text-align: left;
+      transition: background .12s ease, border-color .12s ease, color .12s ease;
+    }
+    .period-dd-opt:hover:not(:disabled) { background: color-mix(in srgb, var(--teal) 12%, transparent); }
+    .period-dd-opt.is-active {
+      background: color-mix(in srgb, var(--teal) 18%, transparent);
+      border-color: color-mix(in srgb, var(--teal) 45%, transparent);
+      color: var(--teal);
+    }
+    .period-dd-opt:disabled { opacity: .4; cursor: not-allowed; }
+    .period-dd-chk { flex: none; font: 800 13px/1 var(--font-body); }
 
     .clock-display {
       font: 800 56px/.9 var(--font-display);
@@ -2138,14 +2201,20 @@
         <!-- Center Clock OR Dedicated Penalty Shootout Panel -->
         <article class="card-flat clock-panel" id="clock-panel">
           <div class="period-row">
-            <select class="input period-select" id="sel-period" aria-label="Period or set">
-              <option value="1st Half">1st Half</option>
-              <option value="Half-Time">Half-Time Break</option>
-              <option value="2nd Half">2nd Half</option>
-              <option value="Extra Time 1">Extra Time 1</option>
-              <option value="Extra Time 2">Extra Time 2</option>
-              <option value="Penalties">Penalty Shootout</option>
-            </select>
+            <div class="period-dd" id="period-dd">
+              <button class="period-dd-btn" type="button" id="sel-period" aria-haspopup="listbox" aria-expanded="false" aria-label="Match period">
+                <span class="period-dd-lbl" id="sel-period-lbl">1st Half</span>
+                <span class="period-dd-chev" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+              </button>
+              <div class="period-dd-menu" id="sel-period-menu" role="listbox" hidden>
+                <button class="period-dd-opt" type="button" role="option" data-pval="1st Half"><span>1st Half</span><span class="period-dd-chk"></span></button>
+                <button class="period-dd-opt" type="button" role="option" data-pval="Half-Time"><span>Half-Time Break</span><span class="period-dd-chk"></span></button>
+                <button class="period-dd-opt" type="button" role="option" data-pval="2nd Half"><span>2nd Half</span><span class="period-dd-chk"></span></button>
+                <button class="period-dd-opt" type="button" role="option" data-pval="Extra Time 1"><span>Extra Time 1</span><span class="period-dd-chk"></span></button>
+                <button class="period-dd-opt" type="button" role="option" data-pval="Extra Time 2"><span>Extra Time 2</span><span class="period-dd-chk"></span></button>
+                <button class="period-dd-opt" type="button" role="option" data-pval="Penalties"><span>Penalty Shootout</span><span class="period-dd-chk"></span></button>
+              </div>
+            </div>
             <button class="btn btn-ghost btn-xs" type="button" id="btn-next-period" title="Advance period">Next ›</button>
           </div>
 
@@ -4013,7 +4082,8 @@
         if (target === state.period) return true;
         if (target === 'Extra Time 1') return isDraw();
         if (target === 'Extra Time 2') return isDraw() && (state.period === 'Extra Time 1' || state.et2Done);
-        if (target === 'Penalties') return isDraw() && ((state.period === 'Extra Time 2' && state.clockSec === 0) || !!state.et2Done);
+        // Can skip Extra Time and go straight to Penalty Shootout whenever the match is tied
+        if (target === 'Penalties') return isDraw();
         return true;
       }
 
@@ -4148,19 +4218,42 @@
         const locked = matchDone || isPeriodSwitchLocked();
         const draw = isDraw();
         const selP = document.getElementById('sel-period');
+        const selLbl = document.getElementById('sel-period-lbl');
+        const selMenu = document.getElementById('sel-period-menu');
         const nextP = document.getElementById('btn-next-period');
+        const periodNames = {
+          '1st Half': '1st Half',
+          'Half-Time': 'Half-Time Break',
+          '2nd Half': '2nd Half',
+          'Extra Time 1': 'Extra Time 1',
+          'Extra Time 2': 'Extra Time 2',
+          'Penalties': 'Penalty Shootout'
+        };
         if (selP) {
           selP.disabled = locked;
           selP.title = matchDone ? 'Match is completed' : (locked ? 'Period cannot be switched until the clock reaches 00:00' : 'Match period');
-          Array.from(selP.options).forEach(opt => {
-            opt.disabled = matchDone || !canEnterPeriod(opt.value);
-          });
+          if (selLbl) selLbl.textContent = periodNames[state.period] || state.period;
+          if (locked && selMenu && !selMenu.hidden) {
+            selMenu.hidden = true;
+            selP.setAttribute('aria-expanded', 'false');
+          }
+          if (selMenu) {
+            selMenu.querySelectorAll('[data-pval]').forEach(opt => {
+              const v = opt.dataset.pval;
+              const active = v === state.period;
+              opt.disabled = matchDone || !canEnterPeriod(v);
+              opt.classList.toggle('is-active', active);
+              opt.setAttribute('aria-selected', String(active));
+              const chk = opt.querySelector('.period-dd-chk');
+              if (chk) chk.textContent = active ? '✓' : '';
+            });
+          }
         }
         if (nextP) {
           nextP.disabled = locked;
           nextP.className = (!locked && !isPen && state.status !== 'upcoming') ? 'btn btn-xs' : 'btn btn-ghost btn-xs';
           nextP.title = matchDone ? 'Match is completed' : (locked ? 'Period cannot be switched until the clock reaches 00:00' : 'Advance period');
-          if (state.period === '2nd Half') nextP.textContent = draw ? 'Extra Time ›' : 'Complete ✓';
+          if (state.period === '2nd Half') nextP.textContent = draw ? 'Tiebreak ›' : 'Complete ✓';
           else if (state.period === 'Extra Time 1') nextP.textContent = 'ET 2 ›';
           else if (state.period === 'Extra Time 2') nextP.textContent = draw ? 'Penalties ›' : 'Complete ✓';
           else if (state.period === 'Penalties') nextP.textContent = 'Complete ✓';
@@ -4603,7 +4696,7 @@
         nextBtn.hidden = !nx;
         if (nx) nextBtn.title = `Match ${nx.no}: ${nx.label}`;
 
-        document.getElementById('sel-period').value = state.period;
+        // Period dropdown label & active item are updated inside renderClockAndTimers()
         document.getElementById('inp-half-mins').value = state.halfMinutes;
         document.getElementById('inp-break-mins').value = state.breakMinutes;
 
@@ -4738,43 +4831,72 @@
         toast('Added time cleared');
       });
 
-      document.getElementById('sel-period').addEventListener('change', e => {
-        if (isPeriodSwitchLocked()) {
-          e.target.value = state.period;
-          toast('Cannot switch period until the timer reaches 00:00');
-          return;
+      // Custom theme-matched Period dropdown
+      (function initPeriodDropdown() {
+        const dd = document.getElementById('period-dd');
+        const btn = document.getElementById('sel-period');
+        const menu = document.getElementById('sel-period-menu');
+        if (!dd || !btn || !menu) return;
+
+        function closeDd() {
+          menu.hidden = true;
+          btn.setAttribute('aria-expanded', 'false');
         }
-        const target = e.target.value;
-        if (!canEnterPeriod(target)) {
-          e.target.value = state.period;
-          if (target === 'Penalties') {
-            toast('Penalty shootout is only available after both Extra Time halves end in a draw');
-          } else {
-            toast('Extra Time is only available when the match is tied (draw)');
-          }
-          return;
-        }
-        state.period = target;
-        state.clockRunning = false;
-        state.addedTime = 0;
-        if (state.period === 'Half-Time') {
-          state.status = 'halftime';
-          state.htAt = Date.now();
-          state.clockSec = state.breakMinutes * 60;
-        } else if (state.period === 'Penalties') {
-          if (state.status === 'halftime') state.status = 'live';
-          toast('Penalty Shootout mode (no time limit)');
-        } else {
-          if (state.status === 'halftime') state.status = 'live';
-          if (state.period === '2nd Half') {
-            state.h2At = Date.now();
-            state.teams.home.fouls = 0;
-            state.teams.away.fouls = 0;
-          }
-          state.clockSec = (state.period.startsWith('Extra') ? 5 : state.halfMinutes) * 60;
-        }
-        saveState(); render();
-      });
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (btn.disabled) return;
+          const open = menu.hidden;
+          menu.hidden = !open;
+          btn.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', e => {
+          if (!menu.hidden && !dd.contains(e.target)) closeDd();
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && !menu.hidden) closeDd();
+        });
+
+        menu.querySelectorAll('[data-pval]').forEach(opt => {
+          opt.addEventListener('click', () => {
+            closeDd();
+            if (isPeriodSwitchLocked()) {
+              toast('Cannot switch period until the timer reaches 00:00');
+              return;
+            }
+            const target = opt.dataset.pval;
+            if (!canEnterPeriod(target)) {
+              if (target === 'Penalties') {
+                toast('Penalty shootout is only available when the match is tied (draw)');
+              } else {
+                toast('Extra Time is only available when the match is tied (draw)');
+              }
+              return;
+            }
+            if (target === state.period) return;
+            state.period = target;
+            state.clockRunning = false;
+            state.addedTime = 0;
+            if (state.period === 'Half-Time') {
+              state.status = 'halftime';
+              state.htAt = Date.now();
+              state.clockSec = state.breakMinutes * 60;
+            } else if (state.period === 'Penalties') {
+              if (state.status === 'halftime') state.status = 'live';
+              addEvent('home', 'info', 'Penalty Shootout started', `Match tied ${state.teams.home.score} – ${state.teams.away.score}`);
+              toast('Penalty Shootout mode (no time limit)');
+            } else {
+              if (state.status === 'halftime') state.status = 'live';
+              if (state.period === '2nd Half') {
+                state.h2At = Date.now();
+                state.teams.home.fouls = 0;
+                state.teams.away.fouls = 0;
+              }
+              state.clockSec = (state.period.startsWith('Extra') ? 5 : state.halfMinutes) * 60;
+            }
+            saveState(); render();
+          });
+        });
+      })();
 
       document.getElementById('btn-next-period').addEventListener('click', () => {
         if (isPeriodSwitchLocked()) {
@@ -4809,10 +4931,39 @@
             completeMatch();
             return;
           }
-          state.period = 'Extra Time 1';
-          state.clockSec = 5 * 60;
-          addEvent('home', 'info', 'Extra Time 1 started', `Match tied ${state.teams.home.score} – ${state.teams.away.score}`);
-          toast('Draw! Extra Time 1 (5:00) · 2nd-half fouls carry over');
+          // Match is tied after 2nd Half: let referee choose Extra Time, skip straight to Penalties, or finish as a Draw
+          openModal(
+            'Match Tied at Full Time',
+            `<p style="margin:0;color:var(--fg-muted);font-size:13.5px;">Score is tied <b>${state.teams.home.score} – ${state.teams.away.score}</b>. How would you like to proceed?</p>
+             <div style="display:grid;gap:8px;margin-top:4px;">
+               <button class="btn" type="button" id="am-tie-et" style="justify-content:center;">⏱️ Play Extra Time 1 (5:00)</button>
+               <button class="btn btn-amber" type="button" id="am-tie-pen" style="justify-content:center;">🎯 Skip Extra Time → Penalty Shootout</button>
+               <button class="btn btn-ghost" type="button" id="am-tie-done" style="justify-content:center;">✓ End Match as Draw</button>
+             </div>`,
+            (body) => {
+              body.querySelector('#am-tie-et').addEventListener('click', () => {
+                actionModal.hidden = true;
+                state.period = 'Extra Time 1';
+                state.clockSec = 5 * 60;
+                addEvent('home', 'info', 'Extra Time 1 started', `Match tied ${state.teams.home.score} – ${state.teams.away.score}`);
+                toast('Draw! Extra Time 1 (5:00) · 2nd-half fouls carry over');
+                saveState(); render();
+              });
+              body.querySelector('#am-tie-pen').addEventListener('click', () => {
+                actionModal.hidden = true;
+                state.period = 'Penalties';
+                addEvent('home', 'info', 'Penalty Shootout started', `Skipped Extra Time · Tied ${state.teams.home.score} – ${state.teams.away.score}`);
+                toast('Penalty Shootout mode (no time limit)');
+                saveState(); render();
+              });
+              body.querySelector('#am-tie-done').addEventListener('click', () => {
+                actionModal.hidden = true;
+                completeMatch();
+              });
+            },
+            ''
+          );
+          return;
         } else if (state.period === 'Extra Time 1') {
           state.period = 'Extra Time 2';
           state.clockSec = 5 * 60;
