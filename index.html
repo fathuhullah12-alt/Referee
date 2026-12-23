@@ -2079,6 +2079,14 @@
     .hub-photo-card.is-win { border-color: #f59e0b; box-shadow: 0 6px 18px -10px rgba(245, 158, 11, .5); }
     .hub-photo-img { aspect-ratio: 4/3; border-radius: 10px; overflow: hidden; background: var(--card); cursor: pointer; display: grid; place-items: center; }
     .hub-photo-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    body.in-hub .hdr-status,
+    body.in-hub #btn-push-toggle,
+    body.in-hub #btn-report,
+    body.in-hub #btn-reset-match,
+    body.in-hub #btn-swap-sides,
+    body.in-hub #btn-connect { display: none !important; }
+    body.in-home-hub #btn-all-cards { display: none !important; }
+    body:not(.in-hub) #btn-all-cards { display: inline-flex; }
     .home-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     .hc-card { display: grid; gap: 10px; padding: 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); text-align: left; cursor: pointer; transition: transform .14s ease, border-color .15s ease, box-shadow .18s ease; color: inherit; }
     .hc-card:hover { transform: translateY(-2px); border-color: var(--teal); box-shadow: 0 12px 26px -14px rgba(0, 0, 0, .45); }
@@ -2158,11 +2166,11 @@
   <!-- Slim Top Control Bar -->
   <header class="site-header">
     <div class="wrap">
-      <div class="brand">
-        <span class="logo-mark" aria-hidden="true"><svg class="i"><use href="#ic-futsal"/></svg></span>
+      <div class="brand" id="brand-home" style="cursor:pointer;" title="Back to all tournaments & events">
+        <span class="logo-mark" aria-hidden="true" style="padding:2px;background:#fff;overflow:hidden;"><img src="icons/icon-192.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;"></span>
         <span class="bn-split">
-          <span class="bn-top">REFEREE &amp; JUDGE PANEL</span>
-          <span class="bn-main">Futsal Match Control</span>
+          <span class="bn-top">NPRC · OFFICIALS HUB</span>
+          <span class="bn-main" id="hdr-title">Referee, Judge &amp; Events</span>
         </span>
       </div>
 
@@ -2176,6 +2184,7 @@
       </div>
 
       <div class="hdr-right">
+        <button class="btn btn-ghost btn-xs" type="button" id="btn-all-cards" title="Back to all tournaments & events">🏠 All Cards</button>
         <button class="sync-pill" type="button" id="btn-connect" title="Connect to main app tournament">
           <i class="sync-dot"></i><span id="sync-label">Connect Tournament</span>
         </button>
@@ -5780,7 +5789,11 @@
           body.querySelector('#conn-back').addEventListener('click', () => { cloud.pickerTid = null; renderConnectModal(); });
           body.querySelectorAll('[data-pick-m]').forEach(b => b.addEventListener('click', () => {
             const m = (selectedT.matches || []).find(x => x.id === b.dataset.pickM);
-            if (m) loadMatchFromTournament(selectedT, m);
+            if (m) {
+              loadMatchFromTournament(selectedT, m);
+              closeHubToMatch();
+              if (tabPlayersBtn) tabPlayersBtn.hidden = selectedT.category === 'Digu';
+            }
           }));
         } else {
           // Step 2a: Tournament list (all sports & competitions: Futsal, Football, Digu, Chess, Strava Run, Photo)
@@ -6002,20 +6015,57 @@
       // ===== Multi-Tournament Referee & Judge Hub (Chess, Strava Run, Photo) =====
       const hubState = {
         tid: null,
+        evId: null,
         mode: null,
         homeShown: false,
         autoOpened: false,
         runlog: [],
         runlogUnsub: null,
+        events: [],
+        eventsUnsub: null,
         imgCache: {},
         clock: { mins: 10, w: 600, b: 600, turn: null, timer: null }
       };
 
+      function ensureEventsFeed() {
+        if (hubState.eventsUnsub || !cloud.db) return;
+        hubState.eventsUnsub = cloud.db.collection('events').onSnapshot(snap => {
+          hubState.events = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+          if ((hubState.mode === 'home' || hubState.mode === 'event') && !viewHubEl.hidden) renderHub();
+        }, () => {});
+      }
+
+      function syncHubBodyClass() {
+        const inHub = !viewHubEl.hidden;
+        document.body.classList.toggle('in-hub', inHub);
+        document.body.classList.toggle('in-home-hub', inHub && hubState.mode === 'home');
+        const tEl = document.getElementById('hdr-title');
+        if (tEl) {
+          if (inHub && hubState.mode === 'home') tEl.textContent = 'Referee, Judge & Events';
+          else if (inHub && hubState.mode === 'event') {
+            const ev = hubState.events.find(x => x.id === hubState.evId);
+            tEl.textContent = (ev && ev.name) || 'Event Control';
+          } else if (inHub && hubState.tid) {
+            const t = cloud.tournaments.find(x => x.id === hubState.tid);
+            tEl.textContent = (t && t.name) || 'Tournament Control';
+          } else if (state.linked) {
+            tEl.textContent = state.linked.tournamentName || 'Match Control';
+          } else {
+            tEl.textContent = 'Match Control';
+          }
+        }
+      }
+
+      document.getElementById('btn-all-cards').addEventListener('click', openHomeCardsHub);
+      document.getElementById('brand-home').addEventListener('click', openHomeCardsHub);
+
       function openHomeCardsHub() {
         stopChessClock();
         hubState.tid = null;
+        hubState.evId = null;
         hubState.mode = 'home';
         ensureRunlogFeed();
+        ensureEventsFeed();
         viewMatchEl.hidden = true;
         viewPlayersEl.hidden = true;
         viewStandingsEl.hidden = true;
@@ -6023,6 +6073,21 @@
         tabMatchBtn.classList.remove('is-active');
         tabPlayersBtn.classList.remove('is-active');
         tabStandingsBtn.classList.remove('is-active');
+        syncHubBodyClass();
+        renderHub();
+      }
+
+      function openHubEvent(ev) {
+        stopChessClock();
+        hubState.tid = null;
+        hubState.evId = ev.id;
+        hubState.mode = 'event';
+        ensureEventsFeed();
+        viewMatchEl.hidden = true;
+        viewPlayersEl.hidden = true;
+        viewStandingsEl.hidden = true;
+        viewHubEl.hidden = false;
+        syncHubBodyClass();
         renderHub();
       }
 
@@ -6041,6 +6106,7 @@
 
       function openHubTournament(t) {
         hubState.tid = t.id;
+        hubState.evId = null;
         hubState.mode = 'tour';
         ensureRunlogFeed();
         viewMatchEl.hidden = true;
@@ -6050,14 +6116,17 @@
         tabMatchBtn.classList.remove('is-active');
         tabPlayersBtn.classList.remove('is-active');
         tabStandingsBtn.classList.remove('is-active');
+        syncHubBodyClass();
         renderHub();
       }
 
       function closeHubToMatch() {
         stopChessClock();
         hubState.tid = null;
+        hubState.evId = null;
         hubState.mode = null;
         viewHubEl.hidden = true;
+        syncHubBodyClass();
         switchMainTab('match');
       }
 
@@ -6091,14 +6160,14 @@
           const ms = (t.matches || []).filter(m => m.home && m.away);
           return `${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`;
         };
+        const evList = (hubState.events || []).filter(e => e && e.status !== 'cancelled').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
-              <span class="tag t-green">⚖️ NPRC Referee &amp; Judge Hub</span>
-              <h2>All Tournaments &amp; Campaigns</h2>
-              <small>Select any card below to open its Referee, Judge, or Fundraising interface</small>
+              <span class="tag t-green">⚖️ NPRC Universal Hub</span>
+              <h2>Tournaments, Campaigns &amp; Events</h2>
+              <small>Select any card to open its dedicated Referee, Judge, Fundraising, or Event workspace</small>
             </div>
-            <button class="btn btn-ghost btn-sm" type="button" id="hc-to-board">Quick Scoreboard ›</button>
           </div>
           ${list.length ? `<div class="home-cards-grid">
             ${list.map(t => `
@@ -6117,8 +6186,29 @@
               </button>
             `).join('')}
           </div>` : '<div class="ps-card"><p class="empty-note">No tournaments found in cloud yet.</p></div>'}
+          ${evList.length ? `
+          <div style="display:grid;gap:10px;margin-top:8px;">
+            <b style="font:800 15px var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted);">📋 Club Events (${evList.length})</b>
+            <div class="home-cards-grid">
+              ${evList.map(ev => {
+                const tasks = ev.tasks || [], done = tasks.filter(x => x.status === 'done').length;
+                return `<button class="hc-card" type="button" data-hc-ev="${esc(ev.id)}">
+                  <div class="hc-top">
+                    <span class="tag t-amber">📋 Club Event</span>
+                    <span class="tag ${ev.status === 'done' ? 't-green' : 't-rose'}">${esc(ev.status || 'active')}</span>
+                  </div>
+                  <div class="hc-mid">
+                    <span class="hc-logo">📋</span>
+                    <span class="hc-tx">
+                      <b>${esc(ev.name || 'Untitled Event')}</b>
+                      <small>${ev.date ? esc(ev.date) + ' · ' : ''}${done}/${tasks.length} tasks done</small>
+                    </span>
+                  </div>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>` : ''}
         `;
-        viewHubEl.querySelector('#hc-to-board').addEventListener('click', closeHubToMatch);
         viewHubEl.querySelectorAll('[data-hc-tid]').forEach(b => b.addEventListener('click', () => {
           const picked = cloud.tournaments.find(x => x.id === b.dataset.hcTid);
           if (!picked) return;
@@ -6130,10 +6220,71 @@
             renderConnectModal();
           }
         }));
+        viewHubEl.querySelectorAll('[data-hc-ev]').forEach(b => b.addEventListener('click', () => {
+          const ev = hubState.events.find(x => x.id === b.dataset.hcEv);
+          if (ev) openHubEvent(ev);
+        }));
+      }
+
+      function renderEventHub(ev) {
+        const tasks = ev.tasks || [];
+        const budget = ev.budget || [];
+        const inAct = budget.filter(b => b.type === 'in').reduce((s, b) => s + (+b.act || 0), 0);
+        const outAct = budget.filter(b => b.type === 'out').reduce((s, b) => s + (+b.act || 0), 0);
+        const bal = inAct - outAct;
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-amber">📋 Club Event Control</span>
+              <h2>${esc(ev.name || 'Event')}</h2>
+              <small>${ev.date ? esc(ev.date) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · Net: MVR ${bal.toLocaleString()}</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a class="btn btn-sm" href="https://noonuprc.com/#ev-${encodeURIComponent(ev.id)}" target="_blank" rel="noopener noreferrer">Open in Planner ↗</a>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
+            </div>
+          </div>
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Event Tasks (${tasks.filter(x => x.status === 'done').length}/${tasks.length} Done)</h3>
+            ${tasks.length ? tasks.map((tk, i) => `
+              <div class="ch-board">
+                <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
+                  <b style="${tk.status === 'done' ? 'text-decoration:line-through;opacity:.65;' : ''}">${esc(tk.title || 'Task')}</b>
+                  <small style="color:var(--fg-muted);">${tk.who ? esc(tk.who) + ' · ' : ''}${tk.due ? 'Due ' + esc(tk.due) : ''}</small>
+                </div>
+                <button class="btn ${tk.status === 'done' ? 'btn-ghost' : ''} btn-xs" type="button" data-ev-tk="${i}">${tk.status === 'done' ? '✓ Done' : 'Mark Done'}</button>
+              </div>
+            `).join('') : '<p class="empty-note">No tasks added for this event yet.</p>'}
+          </div>
+          <div class="ps-card" style="display:grid;gap:6px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Budget Summary</h3>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:14px;">
+              <span>Income received: <b style="color:var(--teal);">MVR ${inAct.toLocaleString()}</b></span>
+              <span>Costs paid: <b style="color:var(--rose-fg);">MVR ${outAct.toLocaleString()}</b></span>
+              <span>Net balance: <b>MVR ${bal.toLocaleString()}</b></span>
+            </div>
+          </div>
+        `;
+        viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-ev-tk]').forEach(b => b.addEventListener('click', async () => {
+          const idx = Number(b.dataset.evTk);
+          const nextTasks = JSON.parse(JSON.stringify(tasks));
+          nextTasks[idx].status = nextTasks[idx].status === 'done' ? 'todo' : 'done';
+          try {
+            await cloud.db.collection('events').doc(ev.id).update({ tasks: nextTasks });
+            toast(nextTasks[idx].status === 'done' ? 'Task marked done ✓' : 'Task reopened');
+          } catch (e) { toast('Could not update task.'); }
+        }));
       }
 
       function renderHub() {
+        syncHubBodyClass();
         if (hubState.mode === 'home') { renderHomeCardsHub(); return; }
+        if (hubState.mode === 'event') {
+          const ev = hubState.events.find(x => x.id === hubState.evId);
+          if (ev) renderEventHub(ev); else renderHomeCardsHub();
+          return;
+        }
         const t = cloud.tournaments.find(x => x.id === hubState.tid);
         if (!t) { renderHomeCardsHub(); return; }
         if (t.category === 'Chess') renderChessHub(t);
@@ -6657,7 +6808,10 @@
       function switchMainTab(tab) {
         stopChessClock();
         hubState.tid = null;
+        hubState.evId = null;
+        hubState.mode = null;
         if (viewHubEl) viewHubEl.hidden = true;
+        syncHubBodyClass();
         const isMatch = tab === 'match';
         const isPlayers = tab === 'players';
         const isStandings = tab === 'standings';
