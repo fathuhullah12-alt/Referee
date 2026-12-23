@@ -2079,6 +2079,16 @@
     .hub-photo-card.is-win { border-color: #f59e0b; box-shadow: 0 6px 18px -10px rgba(245, 158, 11, .5); }
     .hub-photo-img { aspect-ratio: 4/3; border-radius: 10px; overflow: hidden; background: var(--card); cursor: pointer; display: grid; place-items: center; }
     .hub-photo-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .home-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .hc-card { display: grid; gap: 10px; padding: 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); text-align: left; cursor: pointer; transition: transform .14s ease, border-color .15s ease, box-shadow .18s ease; color: inherit; }
+    .hc-card:hover { transform: translateY(-2px); border-color: var(--teal); box-shadow: 0 12px 26px -14px rgba(0, 0, 0, .45); }
+    .hc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hc-mid { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .hc-logo { width: 44px; height: 44px; border-radius: 12px; flex: none; background: var(--field); border: 1px solid var(--line); display: grid; place-items: center; font-size: 22px; overflow: hidden; }
+    .hc-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hc-tx { display: grid; gap: 2px; min-width: 0; }
+    .hc-tx b { font: 800 17px/1.1 var(--font-display); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hc-tx small { color: var(--fg-muted); font-size: 12.5px; }
   </style>
 </head>
 <body class="locked">
@@ -5947,7 +5957,7 @@
               const qT = qs.get('t'), qM = qs.get('m');
               if (qT) {
                 const foundT = cloud.tournaments.find(x => x.id === qT);
-                if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo')) {
+                if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo' || foundT.category === 'Sadaqat')) {
                   if (hubState.tid !== foundT.id) openHubTournament(foundT);
                   else renderHub();
                 } else if (foundT && qM && (!state.linked || state.linked.matchId !== qM)) {
@@ -5963,8 +5973,11 @@
                 }
               } else if (state.linked) {
                 syncLinkedRostersFromCloud();
+              } else if (!hubState.homeShown && !hubState.tid) {
+                hubState.homeShown = true;
+                openHomeCardsHub();
               }
-              if (hubState.tid && !document.getElementById('view-hub').hidden) renderHub();
+              if ((hubState.tid || hubState.mode === 'home') && !document.getElementById('view-hub').hidden) renderHub();
               if (!connectModal.hidden) renderConnectModal();
               if (!document.getElementById('view-players').hidden) renderPlayerStats();
               if (!document.getElementById('view-standings').hidden) renderStandings();
@@ -5989,12 +6002,29 @@
       // ===== Multi-Tournament Referee & Judge Hub (Chess, Strava Run, Photo) =====
       const hubState = {
         tid: null,
+        mode: null,
+        homeShown: false,
         autoOpened: false,
         runlog: [],
         runlogUnsub: null,
         imgCache: {},
         clock: { mins: 10, w: 600, b: 600, turn: null, timer: null }
       };
+
+      function openHomeCardsHub() {
+        stopChessClock();
+        hubState.tid = null;
+        hubState.mode = 'home';
+        ensureRunlogFeed();
+        viewMatchEl.hidden = true;
+        viewPlayersEl.hidden = true;
+        viewStandingsEl.hidden = true;
+        viewHubEl.hidden = false;
+        tabMatchBtn.classList.remove('is-active');
+        tabPlayersBtn.classList.remove('is-active');
+        tabStandingsBtn.classList.remove('is-active');
+        renderHub();
+      }
 
       function ensureRunlogFeed() {
         if (hubState.runlogUnsub || !cloud.db) return;
@@ -6011,6 +6041,7 @@
 
       function openHubTournament(t) {
         hubState.tid = t.id;
+        hubState.mode = 'tour';
         ensureRunlogFeed();
         viewMatchEl.hidden = true;
         viewPlayersEl.hidden = true;
@@ -6025,16 +6056,152 @@
       function closeHubToMatch() {
         stopChessClock();
         hubState.tid = null;
+        hubState.mode = null;
         viewHubEl.hidden = true;
         switchMainTab('match');
       }
 
+      function renderHomeCardsHub() {
+        const list = (cloud.tournaments || []).filter(t => t.category !== 'Quiz');
+        const iconFor = cat => cat === 'Chess' ? '♟️' : cat === 'Run' ? '🏃' : cat === 'Photo' ? '📸' : cat === 'Digu' ? '🃏' : cat === 'Sadaqat' ? '🤲' : '⚽';
+        const labelFor = t => {
+          const cat = t.category || 'Futsal';
+          if (cat === 'Digu') return 'Digu · Gin Rummy';
+          if (cat === 'Run') return 'Strava Challenge';
+          if (cat === 'Photo') return 'Photo Competition';
+          if (cat === 'Sadaqat') return 'Sadaqat Fundraising';
+          if (cat === 'Chess') return 'Chess · ' + (t.format === 'rr' ? 'Round-Robin' : t.format === 'ko' ? 'Knockout' : 'Swiss');
+          return cat;
+        };
+        const subFor = t => {
+          const cat = t.category || 'Futsal';
+          if (cat === 'Chess') return `${((t.chess && t.chess.players) || []).length} players · ${((t.chess && t.chess.rounds) || []).length} round(s)`;
+          if (cat === 'Run') {
+            const pend = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'run') && r.st === 'p').length;
+            return pend ? `${pend} run(s) waiting approval` : 'Run approvals & leaderboard';
+          }
+          if (cat === 'Photo') {
+            const cnt = hubState.runlog.filter(r => r.t === t.id && r.kind === 'photo').length;
+            return `${cnt} photo${cnt === 1 ? '' : 's'} · Judge scoring & EXIF`;
+          }
+          if (cat === 'Sadaqat') {
+            const cnt = hubState.runlog.filter(r => r.t === t.id && r.kind === 'sadaqat').length;
+            return `${cnt} slip${cnt === 1 ? '' : 's'} · Target & OCR verification`;
+          }
+          const ms = (t.matches || []).filter(m => m.home && m.away);
+          return `${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`;
+        };
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-green">⚖️ NPRC Referee &amp; Judge Hub</span>
+              <h2>All Tournaments &amp; Campaigns</h2>
+              <small>Select any card below to open its Referee, Judge, or Fundraising interface</small>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" id="hc-to-board">Quick Scoreboard ›</button>
+          </div>
+          ${list.length ? `<div class="home-cards-grid">
+            ${list.map(t => `
+              <button class="hc-card" type="button" data-hc-tid="${esc(t.id)}">
+                <div class="hc-top">
+                  <span class="tag t-green">${esc(labelFor(t))}</span>
+                  <span class="tag ${t.status === 'completed' ? 't-amber' : 't-rose'}">${esc(t.status || 'live')}</span>
+                </div>
+                <div class="hc-mid">
+                  <span class="hc-logo">${t.logo ? `<img src="${t.logo}" alt="">` : iconFor(t.category)}</span>
+                  <span class="hc-tx">
+                    <b>${esc(t.name)}</b>
+                    <small>${esc(subFor(t))}</small>
+                  </span>
+                </div>
+              </button>
+            `).join('')}
+          </div>` : '<div class="ps-card"><p class="empty-note">No tournaments found in cloud yet.</p></div>'}
+        `;
+        viewHubEl.querySelector('#hc-to-board').addEventListener('click', closeHubToMatch);
+        viewHubEl.querySelectorAll('[data-hc-tid]').forEach(b => b.addEventListener('click', () => {
+          const picked = cloud.tournaments.find(x => x.id === b.dataset.hcTid);
+          if (!picked) return;
+          if (picked.category === 'Chess' || picked.category === 'Run' || picked.category === 'Photo' || picked.category === 'Sadaqat') {
+            openHubTournament(picked);
+          } else {
+            cloud.pickerTid = picked.id;
+            connectModal.hidden = false;
+            renderConnectModal();
+          }
+        }));
+      }
+
       function renderHub() {
+        if (hubState.mode === 'home') { renderHomeCardsHub(); return; }
         const t = cloud.tournaments.find(x => x.id === hubState.tid);
-        if (!t) { viewHubEl.innerHTML = '<div class="ps-card"><p class="empty-note">Tournament not found.</p></div>'; return; }
+        if (!t) { renderHomeCardsHub(); return; }
         if (t.category === 'Chess') renderChessHub(t);
         else if (t.category === 'Run') renderStravaHub(t);
         else if (t.category === 'Photo') renderPhotoHub(t);
+        else if (t.category === 'Sadaqat') renderSadaqatHub(t);
+      }
+
+      // ---- 4. SADAQAT FUNDRAISING HUB (Auto-stepping Target + OCR Verification) ----
+      function renderSadaqatHub(t) {
+        const cfg = (t.sadaqat && typeof t.sadaqat === 'object') ? t.sadaqat : { target: 5000, step: 5000, autoConfirm: true, cur: 'MVR', manual: [] };
+        const cur = cfg.cur || 'MVR';
+        const logs = hubState.runlog.filter(r => r.t === t.id && r.kind === 'sadaqat').sort((a, b) => (b.at || 0) - (a.at || 0));
+        let raised = 0;
+        const isConf = r => r.st === 'a' || (cfg.autoConfirm !== false && r.st !== 'r');
+        logs.forEach(r => { if (isConf(r)) raised += +(r.amount != null ? r.amount : r.km) || 0; });
+        (cfg.manual || []).forEach(m => { raised += +m.amount || 0; });
+        let target = Math.max(100, +cfg.target || 5000), step = Math.max(100, +cfg.step || target), tier = 1;
+        while (raised >= target * 0.85 && tier < 50) { target += step; tier++; }
+        const pct = Math.min(100, Math.round((raised / target) * 100));
+
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-green">🤲 Sadaqat Fundraising · Tier ${tier}</span>
+              <h2>${esc(t.name)}</h2>
+              <small>Raised <b>${cur} ${raised.toLocaleString()}</b> of <b>${cur} ${target.toLocaleString()}</b> (${pct}%) · Auto-confirm: ${cfg.autoConfirm !== false ? 'ON' : 'OFF'}</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" type="button" id="sqh-auto">Auto-confirm: ${cfg.autoConfirm !== false ? 'ON ✓' : 'OFF'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
+            </div>
+          </div>
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Donation Slips (${logs.length})</h3>
+            ${logs.length ? logs.map(r => {
+              const amt = +(r.amount != null ? r.amount : r.km) || 0;
+              const ocrTxt = r.ocrMatch === true ? ' · ✓ OCR Verified' : r.ocrMatch === false && r.ocrAmt ? ` · ⚠️ OCR: ${cur} ${r.ocrAmt}` : '';
+              return `<div class="ch-board">
+                <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
+                  <b>${esc(r.name || r.member)}${r.anon ? ' (Anonymous)' : ''} · ${cur} ${amt.toLocaleString()}</b>
+                  <small style="color:var(--fg-muted);">${r.st === 'r' ? 'Rejected' : isConf(r) ? 'Confirmed ✓' : 'Pending'}${esc(ocrTxt)}${r.note ? ' · ' + esc(r.note) : ''}</small>
+                </div>
+                <div class="ch-res-btns">
+                  <button class="btn btn-ghost btn-xs" type="button" data-rn-img="${esc(r.id)}" data-rn-lbl="${esc((r.name || '') + ' · ' + cur + ' ' + amt)}">📷 Slip</button>
+                  ${r.st !== 'a' ? `<button class="btn btn-xs" type="button" data-rn-st="${esc(r.id)}|a">✓ Confirm</button>` : ''}
+                  ${r.st !== 'r' ? `<button class="btn btn-ghost btn-xs" type="button" data-rn-st="${esc(r.id)}|r">✕ Reject</button>` : ''}
+                  <button class="btn btn-ghost btn-xs" type="button" data-rn-del="${esc(r.id)}" style="color:var(--rose-fg);">Delete</button>
+                </div>
+              </div>`;
+            }).join('') : '<p class="empty-note">No donation slips uploaded yet.</p>'}
+          </div>
+        `;
+        viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelector('#sqh-auto').addEventListener('click', async () => {
+          const next = Object.assign({}, cfg, { autoConfirm: cfg.autoConfirm === false });
+          try { await cloud.db.collection('tournaments').doc(t.id).update({ sadaqat: next }); toast('Auto-confirm ' + (next.autoConfirm ? 'ON' : 'OFF')); } catch (e) { toast('Could not update setting.'); }
+        });
+        viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
+        viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
+          const [id, st] = b.dataset.rnSt.split('|');
+          try { await cloud.db.collection('runlog').doc(id).update({ st }); toast(st === 'a' ? 'Slip confirmed ✓' : 'Slip rejected'); } catch (e) { toast('Could not update slip.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-rn-del]').forEach(b => b.addEventListener('click', async () => {
+          if (!confirm('Delete this donation slip?')) return;
+          const id = b.dataset.rnDel;
+          try { await cloud.db.collection('runlog').doc(id).delete(); cloud.db.collection('runimg').doc(id).delete().catch(() => {}); toast('Slip deleted'); } catch (e) {}
+        }));
       }
 
       // ---- 1. CHESS REFEREE PANEL (Swiss, Round-Robin, Knockout + Dual Clock) ----
@@ -6409,6 +6576,7 @@
                     <button class="btn btn-ghost btn-xs ${r.rank === 1 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|1">🥇</button>
                     <button class="btn btn-ghost btn-xs ${r.rank === 2 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|2">🥈</button>
                     <button class="btn btn-ghost btn-xs ${r.rank === 3 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|3">🥉</button>
+                    <button class="btn btn-ghost btn-xs" type="button" data-ph-exif="${esc(r.id)}" title="Original file EXIF details & download">📋 EXIF</button>
                     <button class="btn btn-ghost btn-xs" type="button" data-ph-del="${esc(r.id)}" style="color:var(--rose-fg);">×</button>
                   </div>
                 </div>
@@ -6445,6 +6613,35 @@
             await cloud.db.collection('runlog').doc(id).update({ rank: next, st: 'a' });
             toast(next ? 'Picked #' + next + ' Winner!' : 'Winner badge cleared');
           } catch (e) { toast('Could not update winner.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-ph-exif]').forEach(b => b.addEventListener('click', () => {
+          const r = logs.find(x => x.id === b.dataset.phExif);
+          if (!r) return;
+          const ex = r.exif || {};
+          const rows = [
+            ['Photographer', r.name || r.member || '—'],
+            ['Original File', ex.fileName || '—'],
+            ['File Size', ex.fileSize ? (ex.fileSize >= 1048576 ? (ex.fileSize / 1048576).toFixed(2) + ' MB' : Math.round(ex.fileSize / 1024) + ' KB') : '—'],
+            ['Resolution', (ex.width && ex.height) ? `${ex.width} × ${ex.height} px` : '—'],
+            ['Phone / Camera', [ex.make, ex.model].filter(Boolean).join(' ') || 'Not embedded'],
+            ['Lens', ex.lens || '—'],
+            ['Date Taken', ex.dateTaken || ex.dateTime || ex.lastModified || '—'],
+            ['Settings', [ex.focal, ex.fNumber, ex.exposure, ex.iso ? 'ISO ' + ex.iso : ''].filter(Boolean).join(' · ') || '—'],
+            ['GPS', (ex.lat != null && ex.lng != null) ? `<a href="https://maps.google.com/?q=${ex.lat},${ex.lng}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-weight:700;">${ex.lat}, ${ex.lng} ↗</a>` : 'No GPS tag']
+          ];
+          openModal(
+            '📋 Original Photo Metadata',
+            `<div style="display:grid;gap:6px;font-size:13.5px;">${rows.map(rw => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span style="color:var(--fg-muted);">${rw[0]}</span><b style="text-align:right;">${rw[0] === 'GPS' ? rw[1] : esc(rw[1])}</b></div>`).join('')}</div>`,
+            (body, acts) => {
+              const dl = acts.querySelector('#am-ph-dl');
+              if (dl) dl.addEventListener('click', async () => {
+                const d = await cloud.db.collection('runimg').doc(r.id).get();
+                if (!d.exists || !d.data().img) { toast('File not found.'); return; }
+                const a = document.createElement('a'); a.href = d.data().img; a.download = ex.fileName || ((r.title || 'photo') + '.jpg'); a.click();
+              });
+            },
+            '<button class="btn btn-sm" type="button" id="am-ph-dl">⬇ Download Original</button>'
+          );
         }));
         viewHubEl.querySelectorAll('[data-ph-del]').forEach(b => b.addEventListener('click', async () => {
           if (!confirm('Remove this photo entry?')) return;
