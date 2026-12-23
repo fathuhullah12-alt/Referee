@@ -2059,6 +2059,26 @@
     .gate-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--teal); color: #fff; font-size: 26px; }
     .gate-err { color: #e0533d; font-size: 13.5px; }
     body.locked { overflow: hidden; }
+    /* Universal Multi-Tournament Referee & Judge Hub (Chess, Strava, Photo) */
+    .hub-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+    .hub-head h2 { margin: 0; font: 800 22px/1.05 var(--font-display); text-transform: uppercase; }
+    .hub-head small { color: var(--fg-muted); font-size: 12.5px; }
+    .chess-clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .cc-side { display: grid; gap: 4px; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); text-align: center; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+    .cc-side:active { transform: scale(.98); }
+    .cc-side.is-turn { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 14%, var(--card)); }
+    .cc-side.is-flag { border-color: var(--live); background: color-mix(in srgb, var(--live) 14%, var(--card)); }
+    .cc-side b { font: 800 40px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+    .cc-side small { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--fg-muted); }
+    .ch-board { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--field); border: 1px solid var(--line-soft); }
+    .ch-pair { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; font-size: 14px; }
+    .ch-res-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+    .ch-res-btns .btn.is-picked { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+    .hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .hub-photo-card { display: grid; gap: 8px; padding: 10px; border-radius: 14px; background: var(--field); border: 1px solid var(--line); }
+    .hub-photo-card.is-win { border-color: #f59e0b; box-shadow: 0 6px 18px -10px rgba(245, 158, 11, .5); }
+    .hub-photo-img { aspect-ratio: 4/3; border-radius: 10px; overflow: hidden; background: var(--card); cursor: pointer; display: grid; place-items: center; }
+    .hub-photo-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
   </style>
 </head>
 <body class="locked">
@@ -2344,6 +2364,9 @@
         <div class="ps-table-wrap" id="st-table-wrap"></div>
       </div>
     </div>
+
+    <!-- Multi-Tournament Referee & Judge Hub (Chess, Strava Run Challenge, Photo Competition) -->
+    <div class="wrap ps-wrap" id="view-hub" hidden></div>
   </main>
 
   <!-- Action Picker Modal (Goal + Assist / Cards / In-Game Penalty) -->
@@ -5750,19 +5773,25 @@
             if (m) loadMatchFromTournament(selectedT, m);
           }));
         } else {
-          // Step 2a: Tournament list
-          const list = cloud.tournaments.filter(t => t.category !== 'Quiz');
+          // Step 2a: Tournament list (all sports & competitions: Futsal, Football, Digu, Chess, Strava Run, Photo)
+          const list = cloud.tournaments.filter(t => t.category !== 'Quiz' && t.category !== 'Sadaqat');
           const items = list.map(t => {
+            const cat = t.category || 'Futsal';
             const mCount = (t.matches || []).filter(m => m.home && m.away).length;
-            const isCur = state.linked && state.linked.tournamentId === t.id;
+            const subTxt = cat === 'Chess'
+              ? `Chess · ${(t.format === 'rr' ? 'Round-Robin' : t.format === 'ko' ? 'Knockout' : 'Swiss')} · ${((t.chess && t.chess.players) || []).length} players`
+              : cat === 'Run' ? 'Strava Challenge · Run Approvals & Leaderboard'
+              : cat === 'Photo' ? 'Photo Competition · Judge Scoring & Winners'
+              : `${cat} · ${mCount} ${mCount === 1 ? 'match' : 'matches'}`;
+            const isCur = (state.linked && state.linked.tournamentId === t.id) || (hubState.tid === t.id);
             return `
               <li>
                 <button class="conn-item ${isCur ? 'active' : ''}" type="button" data-pick-t="${esc(t.id)}">
                   <span>
                     <b>${esc(t.name)}</b>
-                    <small>${esc(t.category || 'Futsal')} · ${mCount} ${mCount === 1 ? 'match' : 'matches'}</small>
+                    <small>${esc(subTxt)}</small>
                   </span>
-                  <span class="tag t-green">${esc(t.status || 'upcoming')}</span>
+                  <span class="tag t-green">${esc(t.status || 'live')}</span>
                 </button>
               </li>
             `;
@@ -5778,6 +5807,12 @@
             ${list.length ? `<ul class="conn-list">${items}</ul>` : `<p class="empty-note">No tournaments found.</p>`}
           `;
           body.querySelectorAll('[data-pick-t]').forEach(b => b.addEventListener('click', () => {
+            const picked = cloud.tournaments.find(x => x.id === b.dataset.pickT);
+            if (picked && (picked.category === 'Chess' || picked.category === 'Run' || picked.category === 'Photo')) {
+              connectModal.hidden = true;
+              openHubTournament(picked);
+              return;
+            }
             cloud.pickerTid = b.dataset.pickT;
             renderConnectModal();
           }));
@@ -5907,16 +5942,29 @@
                 return;
               }
 
-              // Support deep-link ?t=<tournamentId>&m=<matchId>
+              // Support deep-link ?t=<tournamentId> (and optional &m=<matchId>)
               const qs = new URLSearchParams(location.search);
               const qT = qs.get('t'), qM = qs.get('m');
-              if (qT && qM && (!state.linked || state.linked.matchId !== qM)) {
+              if (qT) {
                 const foundT = cloud.tournaments.find(x => x.id === qT);
-                const foundM = foundT && (foundT.matches || []).find(x => x.id === qM);
-                if (foundT && foundM) loadMatchFromTournament(foundT, foundM);
+                if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo')) {
+                  if (hubState.tid !== foundT.id) openHubTournament(foundT);
+                  else renderHub();
+                } else if (foundT && qM && (!state.linked || state.linked.matchId !== qM)) {
+                  const foundM = (foundT.matches || []).find(x => x.id === qM);
+                  if (foundM) loadMatchFromTournament(foundT, foundM);
+                } else if (foundT && !qM && !state.linked && !hubState.autoOpened) {
+                  hubState.autoOpened = true;
+                  cloud.pickerTid = foundT.id;
+                  connectModal.hidden = false;
+                  renderConnectModal();
+                } else if (state.linked) {
+                  syncLinkedRostersFromCloud();
+                }
               } else if (state.linked) {
                 syncLinkedRostersFromCloud();
               }
+              if (hubState.tid && !document.getElementById('view-hub').hidden) renderHub();
               if (!connectModal.hidden) renderConnectModal();
               if (!document.getElementById('view-players').hidden) renderPlayerStats();
               if (!document.getElementById('view-standings').hidden) renderStandings();
@@ -5936,8 +5984,483 @@
       const viewMatchEl = document.getElementById('view-match');
       const viewPlayersEl = document.getElementById('view-players');
       const viewStandingsEl = document.getElementById('view-standings');
+      const viewHubEl = document.getElementById('view-hub');
+
+      // ===== Multi-Tournament Referee & Judge Hub (Chess, Strava Run, Photo) =====
+      const hubState = {
+        tid: null,
+        autoOpened: false,
+        runlog: [],
+        runlogUnsub: null,
+        imgCache: {},
+        clock: { mins: 10, w: 600, b: 600, turn: null, timer: null }
+      };
+
+      function ensureRunlogFeed() {
+        if (hubState.runlogUnsub || !cloud.db) return;
+        hubState.runlogUnsub = cloud.db.collection('runlog').onSnapshot(snap => {
+          hubState.runlog = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+          if (hubState.tid && !viewHubEl.hidden) renderHub();
+        }, () => {});
+      }
+
+      function stopChessClock() {
+        if (hubState.clock.timer) { clearInterval(hubState.clock.timer); hubState.clock.timer = null; }
+        hubState.clock.turn = null;
+      }
+
+      function openHubTournament(t) {
+        hubState.tid = t.id;
+        ensureRunlogFeed();
+        viewMatchEl.hidden = true;
+        viewPlayersEl.hidden = true;
+        viewStandingsEl.hidden = true;
+        viewHubEl.hidden = false;
+        tabMatchBtn.classList.remove('is-active');
+        tabPlayersBtn.classList.remove('is-active');
+        tabStandingsBtn.classList.remove('is-active');
+        renderHub();
+      }
+
+      function closeHubToMatch() {
+        stopChessClock();
+        hubState.tid = null;
+        viewHubEl.hidden = true;
+        switchMainTab('match');
+      }
+
+      function renderHub() {
+        const t = cloud.tournaments.find(x => x.id === hubState.tid);
+        if (!t) { viewHubEl.innerHTML = '<div class="ps-card"><p class="empty-note">Tournament not found.</p></div>'; return; }
+        if (t.category === 'Chess') renderChessHub(t);
+        else if (t.category === 'Run') renderStravaHub(t);
+        else if (t.category === 'Photo') renderPhotoHub(t);
+      }
+
+      // ---- 1. CHESS REFEREE PANEL (Swiss, Round-Robin, Knockout + Dual Clock) ----
+      function chNorm(t) {
+        const c = (t.chess && typeof t.chess === 'object') ? JSON.parse(JSON.stringify(t.chess)) : { players: [], rounds: [] };
+        c.players = c.players || [];
+        c.rounds = (c.rounds || []).map(rd => Array.isArray(rd) ? rd : ((rd && rd.g) || []));
+        return c;
+      }
+      function chScoreW(g) { return g.r === '1-0' ? 1 : g.r === '0-1' ? 0 : g.r === 'd' ? 0.5 : null; }
+      function chWinId(g) {
+        if (!g.b) return g.w;
+        const w = chScoreW(g);
+        if (w === 1) return g.w;
+        if (w === 0) return g.b;
+        if (w === 0.5 && g.t) return g.t === 'w' ? g.w : g.b;
+        return null;
+      }
+      function chStandings(t, c) {
+        const S = {}, rr = t.format === 'rr';
+        c.players.forEach(p => { S[p.id] = { p, pts: 0, w: 0, d: 0, l: 0, n: 0, opp: [], whites: 0, blacks: 0, bye: 0 }; });
+        c.rounds.forEach(rd => rd.forEach(g => {
+          const a = S[g.w], b = g.b ? S[g.b] : null;
+          if (!a) return;
+          if (!g.b) { a.bye++; if (!rr && !g.k) a.pts += 1; return; }
+          if (!b) return;
+          a.opp.push(g.b); b.opp.push(g.w); a.whites++; b.blacks++;
+          const pw = chScoreW(g); if (pw == null) return;
+          a.pts += pw; b.pts += 1 - pw; a.n++; b.n++;
+          if (pw === 1) { a.w++; b.l++; } else if (pw === 0) { a.l++; b.w++; } else { a.d++; b.d++; }
+        }));
+        const rows = Object.values(S);
+        rows.forEach(r => { r.buch = r.opp.reduce((sum, oid) => sum + (S[oid] ? S[oid].pts : 0), 0); });
+        rows.sort((a, b) => b.pts - a.pts || b.buch - a.buch || b.w - a.w || a.p.name.localeCompare(b.p.name));
+        return rows;
+      }
+      async function saveChessToCloud(t, c) {
+        const payload = Object.assign({}, c, { rounds: c.rounds.map(rd => ({ g: rd })) });
+        await cloud.db.collection('tournaments').doc(t.id).update({
+          chess: JSON.parse(JSON.stringify(payload)),
+          status: t.status === 'completed' ? 'completed' : 'live'
+        });
+      }
+      function generateNextChessRound(t, c) {
+        const fmt = t.format || 'swiss';
+        if (c.players.length < 2) { toast('Need at least 2 players to pair a round.'); return null; }
+        if (fmt === 'ko') {
+          const out = [];
+          if (!c.rounds.length) {
+            const ids = c.players.map(p => p.id);
+            let size = 1; while (size < ids.length) size <<= 1;
+            const byes = size - ids.length;
+            ids.slice(0, byes).forEach(id => out.push({ w: id, b: null, r: 'bye', k: 1 }));
+            const rest = ids.slice(byes);
+            for (let i = 0; i < rest.length / 2; i++) out.push({ w: rest[i], b: rest[rest.length - 1 - i], r: '', k: 1 });
+          } else {
+            const prev = c.rounds[c.rounds.length - 1];
+            const winners = prev.map(chWinId);
+            if (winners.some(x => !x)) { toast('Finish all games (and tiebreaks) in the current Knockout round first.'); return null; }
+            if (winners.length < 2) { toast('Knockout final is already complete!'); return null; }
+            for (let i = 0; i < winners.length; i += 2) out.push({ w: winners[i], b: winners[i + 1] || null, r: winners[i + 1] ? '' : 'bye', k: 1 });
+          }
+          return out;
+        }
+        if (fmt === 'rr') {
+          const ids = c.players.map(p => p.id);
+          if (ids.length % 2 === 1) ids.push(null);
+          const totalR = ids.length - 1, rIdx = c.rounds.length;
+          if (rIdx >= totalR) { toast('All Round-Robin rounds have been generated.'); return null; }
+          const arr = ids.slice();
+          for (let s = 0; s < rIdx; s++) arr.splice(1, 0, arr.pop());
+          const out = [];
+          for (let i = 0; i < arr.length / 2; i++) {
+            const a = arr[i], b = arr[arr.length - 1 - i];
+            if (!a || !b) out.push({ w: a || b, b: null, r: 'bye' });
+            else out.push({ w: (rIdx % 2 === 0 ? a : b), b: (rIdx % 2 === 0 ? b : a), r: '' });
+          }
+          return out;
+        }
+        // Swiss pairing: sort by standings, avoid rematches, balance White/Black, give Bye to lowest player without bye
+        const rows = chStandings(t, c);
+        const pool = rows.slice();
+        const out = [];
+        if (pool.length % 2 === 1) {
+          let byeIdx = pool.length - 1;
+          for (let i = pool.length - 1; i >= 0; i--) { if (pool[i].bye === 0) { byeIdx = i; break; } }
+          const bp = pool.splice(byeIdx, 1)[0];
+          out.push({ w: bp.p.id, b: null, r: 'bye' });
+        }
+        while (pool.length >= 2) {
+          const a = pool.shift();
+          let pick = pool.findIndex(x => a.opp.indexOf(x.p.id) === -1);
+          if (pick === -1) pick = 0;
+          const b = pool.splice(pick, 1)[0];
+          const aWhite = (a.whites - a.blacks) <= (b.whites - b.blacks);
+          out.push({ w: aWhite ? a.p.id : b.p.id, b: aWhite ? b.p.id : a.p.id, r: '' });
+        }
+        return out;
+      }
+
+      function renderChessHub(t) {
+        const c = chNorm(t);
+        const rows = chStandings(t, c);
+        const fmtLabel = t.format === 'rr' ? 'Round-Robin' : t.format === 'ko' ? 'Knockout' : 'Swiss';
+        const pName = id => { const p = c.players.find(x => x.id === id); return p ? p.name : 'Bye'; };
+        const fmtPts = x => { const w = Math.floor(x); return (x - w >= 0.5) ? (w ? w + '½' : '½') : String(w); };
+        const clk = hubState.clock;
+
+        const roundsHtml = c.rounds.length ? c.rounds.map((rd, ri) => `
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <b style="font:800 16px var(--font-display);text-transform:uppercase;">Round ${ri + 1}</b>
+              <small style="color:var(--fg-muted);">${rd.length} ${rd.length === 1 ? 'board' : 'boards'}</small>
+            </div>
+            ${rd.map((g, gi) => {
+              if (!g.b) return `<div class="ch-board"><div class="ch-pair"><b>${esc(pName(g.w))}</b><span class="tag t-green">BYE (+1)</span></div></div>`;
+              const tbNeed = !!(g.k && g.r === 'd');
+              return `
+                <div class="ch-board">
+                  <div class="ch-pair">
+                    <span>⬜ <b>${esc(pName(g.w))}</b></span>
+                    <small style="color:var(--fg-dim);">vs</small>
+                    <span>⬛ <b>${esc(pName(g.b))}</b></span>
+                  </div>
+                  <div class="ch-res-btns">
+                    <button class="btn btn-ghost btn-xs ${g.r === '1-0' ? 'is-picked' : ''}" type="button" data-ch-res="${ri}|${gi}|1-0">1–0</button>
+                    <button class="btn btn-ghost btn-xs ${g.r === 'd' ? 'is-picked' : ''}" type="button" data-ch-res="${ri}|${gi}|d">½–½</button>
+                    <button class="btn btn-ghost btn-xs ${g.r === '0-1' ? 'is-picked' : ''}" type="button" data-ch-res="${ri}|${gi}|0-1">0–1</button>
+                    ${g.r ? `<button class="btn btn-ghost btn-xs" type="button" data-ch-res="${ri}|${gi}|">×</button>` : ''}
+                    ${tbNeed ? `
+                      <button class="btn btn-ghost btn-xs ${g.t === 'w' ? 'is-picked' : ''}" type="button" data-ch-tb="${ri}|${gi}|w">TB: White</button>
+                      <button class="btn btn-ghost btn-xs ${g.t === 'b' ? 'is-picked' : ''}" type="button" data-ch-tb="${ri}|${gi}|b">TB: Black</button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `).reverse().join('') : '<div class="ps-card"><p class="empty-note">No rounds paired yet. Tap <b>+ Next Round</b> to pair Round 1.</p></div>';
+
+        const stHtml = rows.length ? `
+          <table class="ps-table">
+            <thead><tr><th>#</th><th>Player</th><th>P</th><th>W-D-L</th><th>Pts</th><th>Buch</th></tr></thead>
+            <tbody>
+              ${rows.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.p.name)}</b></td><td>${r.n}</td><td>${r.w}-${r.d}-${r.l}</td><td><b>${fmtPts(r.pts)}</b></td><td>${fmtPts(r.buch)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        ` : '<p class="empty-note">No players added yet.</p>';
+
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-green">♟️ Chess Referee · ${esc(fmtLabel)}</span>
+              <h2>${esc(t.name)}</h2>
+              <small>${c.players.length} players · ${c.rounds.length} round(s) · Synced live with noonuprc.com</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="ch-next-rd">+ Next Round</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+            </div>
+          </div>
+
+          <div class="ps-card" style="display:grid;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <b style="font:800 15px var(--font-display);text-transform:uppercase;">⏱️ Live Chess Clock</b>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${[3, 5, 10, 15].map(m => `<button class="btn btn-ghost btn-xs" type="button" data-cc-min="${m}">${m}m</button>`).join('')}
+                <button class="btn btn-ghost btn-xs" type="button" id="cc-pause">Pause</button>
+                <button class="btn btn-ghost btn-xs" type="button" id="cc-reset">Reset</button>
+              </div>
+            </div>
+            <div class="chess-clocks">
+              <button class="cc-side ${clk.turn === 'w' ? 'is-turn' : ''} ${clk.w === 0 ? 'is-flag' : ''}" type="button" id="cc-w">
+                <small>⬜ White (Tap when moved)</small>
+                <b id="cc-w-txt">${fmtClock(clk.w)}</b>
+              </button>
+              <button class="cc-side ${clk.turn === 'b' ? 'is-turn' : ''} ${clk.b === 0 ? 'is-flag' : ''}" type="button" id="cc-b">
+                <small>⬛ Black (Tap when moved)</small>
+                <b id="cc-b-txt">${fmtClock(clk.b)}</b>
+              </button>
+            </div>
+          </div>
+
+          ${roundsHtml}
+
+          <div class="ps-card">
+            <h3 style="margin:0 0 8px;font:800 16px var(--font-display);text-transform:uppercase;">Live Standings</h3>
+            <div class="ps-table-wrap">${stHtml}</div>
+          </div>
+        `;
+
+        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
+        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelector('#ch-next-rd').addEventListener('click', async () => {
+          const rd = generateNextChessRound(t, c);
+          if (!rd) return;
+          c.rounds.push(rd);
+          try { await saveChessToCloud(t, c); toast('Round ' + c.rounds.length + ' paired & synced!'); } catch (e) { toast('Could not save round.'); }
+        });
+        viewHubEl.querySelectorAll('[data-ch-res]').forEach(b => b.addEventListener('click', async () => {
+          const [ri, gi, res] = b.dataset.chRes.split('|');
+          const g = c.rounds[+ri][+gi];
+          g.r = res;
+          if (res !== 'd') delete g.t;
+          try { await saveChessToCloud(t, c); toast(res ? 'Result saved: ' + (res === 'd' ? '½–½' : res) : 'Result cleared'); } catch (e) { toast('Could not save result.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-ch-tb]').forEach(b => b.addEventListener('click', async () => {
+          const [ri, gi, tb] = b.dataset.chTb.split('|');
+          c.rounds[+ri][+gi].t = tb;
+          try { await saveChessToCloud(t, c); toast('Tiebreak winner saved'); } catch (e) { toast('Could not save tiebreak.'); }
+        }));
+
+        const startTurn = side => {
+          clk.turn = side;
+          if (!clk.timer) {
+            clk.timer = setInterval(() => {
+              if (!clk.turn) return;
+              if (clk[clk.turn] > 0) clk[clk.turn]--;
+              const wEl = document.getElementById('cc-w-txt'), bEl = document.getElementById('cc-b-txt');
+              if (wEl) wEl.textContent = fmtClock(clk.w);
+              if (bEl) bEl.textContent = fmtClock(clk.b);
+              if (clk[clk.turn] === 0) { playBuzzer(800, 350); stopChessClock(); renderChessHub(t); }
+            }, 1000);
+          }
+          renderChessHub(t);
+        };
+        viewHubEl.querySelector('#cc-w').addEventListener('click', () => startTurn('b'));
+        viewHubEl.querySelector('#cc-b').addEventListener('click', () => startTurn('w'));
+        viewHubEl.querySelector('#cc-pause').addEventListener('click', () => { stopChessClock(); renderChessHub(t); });
+        viewHubEl.querySelector('#cc-reset').addEventListener('click', () => { stopChessClock(); clk.w = clk.b = clk.mins * 60; renderChessHub(t); });
+        viewHubEl.querySelectorAll('[data-cc-min]').forEach(b => b.addEventListener('click', () => {
+          stopChessClock(); clk.mins = Number(b.dataset.ccMin); clk.w = clk.b = clk.mins * 60; renderChessHub(t);
+        }));
+      }
+
+      // ---- 2. STRAVA CHALLENGE REFEREE PANEL (Approvals + Screenshots + Leaderboard) ----
+      async function openRunImgModal(id, title) {
+        openModal(title || 'Submission Image', '<p class="empty-note">Loading image…</p>', async (body) => {
+          try {
+            let src = hubState.imgCache[id];
+            if (!src) {
+              const d = await cloud.db.collection('runimg').doc(id).get();
+              src = d.exists && d.data().img ? d.data().img : '';
+              if (src) hubState.imgCache[id] = src;
+            }
+            body.innerHTML = src
+              ? `<img src="${src}" alt="" style="width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:var(--field);">`
+              : '<p class="empty-note">No image saved for this entry.</p>';
+          } catch (e) {
+            body.innerHTML = '<p class="empty-note">Could not load image.</p>';
+          }
+        }, '');
+      }
+
+      function renderStravaHub(t) {
+        const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'run')).sort((a, b) => (b.at || 0) - (a.at || 0));
+        const pending = logs.filter(r => r.st === 'p');
+        const approved = logs.filter(r => r.st === 'a');
+        const by = {};
+        approved.forEach(r => {
+          const b = by[r.member] || (by[r.member] = { name: r.name || r.member, km: 0, runs: 0 });
+          b.km += +r.km || 0; b.runs++;
+        });
+        const lb = Object.values(by).sort((a, b) => b.km - a.km || b.runs - a.runs);
+        const goal = +(t.run && t.run.goal) || 0;
+
+        const rowHtml = (r, isPend) => `
+          <div class="ch-board">
+            <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
+              <b>${esc(r.name || r.member)} · ${(Math.round((+r.km || 0) * 10) / 10)} km</b>
+              <small style="color:var(--fg-muted);">${esc(r.day || '')} · ${r.st === 'a' ? 'Approved ✓' : r.st === 'r' ? 'Rejected' : 'Waiting for approval'}</small>
+            </div>
+            <div class="ch-res-btns">
+              <button class="btn btn-ghost btn-xs" type="button" data-rn-img="${esc(r.id)}" data-rn-lbl="${esc((r.name || '') + ' · ' + r.km + ' km')}">📷 Screenshot</button>
+              ${r.st !== 'a' ? `<button class="btn btn-xs" type="button" data-rn-st="${esc(r.id)}|a">✓ Approve</button>` : ''}
+              ${r.st !== 'r' ? `<button class="btn btn-ghost btn-xs" type="button" data-rn-st="${esc(r.id)}|r">✕ Reject</button>` : ''}
+              <button class="btn btn-ghost btn-xs" type="button" data-rn-del="${esc(r.id)}" style="color:var(--rose-fg);">Delete</button>
+            </div>
+          </div>
+        `;
+
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-amber">🏃 Strava Challenge Referee</span>
+              <h2>${esc(t.name)}</h2>
+              <small>${pending.length} pending · ${approved.length} approved · ${lb.length} runners${goal ? ' · Goal: ' + goal + ' km' : ''}</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+            </div>
+          </div>
+
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Pending Approvals (${pending.length})</h3>
+            ${pending.length ? pending.map(r => rowHtml(r, true)).join('') : '<p class="empty-note">No runs waiting for approval.</p>'}
+          </div>
+
+          <div class="ps-card">
+            <h3 style="margin:0 0 8px;font:800 16px var(--font-display);text-transform:uppercase;">Verified Leaderboard</h3>
+            <div class="ps-table-wrap">
+              ${lb.length ? `<table class="ps-table"><thead><tr><th>#</th><th>Runner</th><th>Runs</th><th>Total km</th>${goal ? '<th>Goal</th>' : ''}</tr></thead><tbody>
+                ${lb.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b></td><td>${r.runs}</td><td><b>${(Math.round(r.km * 10) / 10)} km</b></td>${goal ? `<td>${Math.min(100, Math.round(r.km / goal * 100))}%</td>` : ''}</tr>`).join('')}
+              </tbody></table>` : '<p class="empty-note">No approved runs yet.</p>'}
+            </div>
+          </div>
+
+          ${approved.length ? `<div class="ps-card" style="display:grid;gap:8px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Approved Runs (${approved.length})</h3>
+            ${approved.slice(0, 30).map(r => rowHtml(r, false)).join('')}
+          </div>` : ''}
+        `;
+
+        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
+        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
+        viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
+          const [id, st] = b.dataset.rnSt.split('|');
+          try {
+            await cloud.db.collection('runlog').doc(id).update({ st, by: (cloud.member && cloud.member.id) || '' });
+            toast(st === 'a' ? 'Run approved ✓' : 'Run rejected');
+          } catch (e) { toast('Could not update run.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-rn-del]').forEach(b => b.addEventListener('click', async () => {
+          if (!confirm('Delete this run entry?')) return;
+          const id = b.dataset.rnDel;
+          try {
+            await cloud.db.collection('runlog').doc(id).delete();
+            cloud.db.collection('runimg').doc(id).delete().catch(() => {});
+            toast('Run deleted');
+          } catch (e) { toast('Could not delete run.'); }
+        }));
+      }
+
+      // ---- 3. PHOTO COMPETITION JUDGE PANEL (Score 1-10 + Pick 1st/2nd/3rd Winners) ----
+      function renderPhotoHub(t) {
+        const logs = hubState.runlog.filter(r => r.t === t.id && r.kind === 'photo').sort((a, b) => {
+          const ra = a.rank || 99, rb = b.rank || 99;
+          if (ra !== rb) return ra - rb;
+          return (+b.score || 0) - (+a.score || 0) || (b.at || 0) - (a.at || 0);
+        });
+
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-rose">📸 Photo Competition Judge Panel</span>
+              <h2>${esc(t.name)}</h2>
+              <small>${logs.length} submitted photo(s) · Score 1–10 & pick 1st / 2nd / 3rd winners</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+            </div>
+          </div>
+
+          <div class="ps-card">
+            ${logs.length ? `<div class="hub-grid">
+              ${logs.map(r => `
+                <div class="hub-photo-card ${r.rank ? 'is-win' : ''}">
+                  <div class="hub-photo-img" data-ph-zoom="${esc(r.id)}" data-ph-lbl="${esc(r.title || 'Photo')}">
+                    <img data-ph-src="${esc(r.id)}" src="${hubState.imgCache[r.id] || ''}" alt="">
+                  </div>
+                  <div style="display:grid;gap:2px;">
+                    <b>${r.rank ? (r.rank === 1 ? '🥇 ' : r.rank === 2 ? '🥈 ' : '🥉 ') : ''}${esc(r.title || 'Untitled')}</b>
+                    <small style="color:var(--fg-muted);">By ${esc(r.name || r.member)}${r.score ? ' · ★ ' + r.score + '/10' : ''}</small>
+                    ${r.caption ? `<small style="color:var(--fg-dim);">${esc(r.caption)}</small>` : ''}
+                  </div>
+                  <div class="ch-res-btns">
+                    <button class="btn btn-xs" type="button" data-ph-score="${esc(r.id)}">${r.score ? '★ ' + r.score : 'Score'}</button>
+                    <button class="btn btn-ghost btn-xs ${r.rank === 1 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|1">🥇</button>
+                    <button class="btn btn-ghost btn-xs ${r.rank === 2 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|2">🥈</button>
+                    <button class="btn btn-ghost btn-xs ${r.rank === 3 ? 'is-picked' : ''}" type="button" data-ph-rk="${esc(r.id)}|3">🥉</button>
+                    <button class="btn btn-ghost btn-xs" type="button" data-ph-del="${esc(r.id)}" style="color:var(--rose-fg);">×</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>` : '<p class="empty-note">No photos submitted yet.</p>'}
+          </div>
+        `;
+
+        viewHubEl.querySelectorAll('[data-ph-src]').forEach(img => {
+          const id = img.dataset.phSrc;
+          if (hubState.imgCache[id]) return;
+          cloud.db.collection('runimg').doc(id).get().then(d => {
+            if (d.exists && d.data().img) { hubState.imgCache[id] = d.data().img; img.src = d.data().img; }
+          }).catch(() => {});
+        });
+        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
+        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelectorAll('[data-ph-zoom]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.phZoom, b.dataset.phLbl)));
+        viewHubEl.querySelectorAll('[data-ph-score]').forEach(b => b.addEventListener('click', async () => {
+          const id = b.dataset.phScore;
+          const r = logs.find(x => x.id === id);
+          const s = parseFloat(prompt('Judge score (1–10):', (r && r.score) || ''));
+          if (!(s >= 0 && s <= 10)) return;
+          try {
+            await cloud.db.collection('runlog').doc(id).update({ score: Math.round(s * 10) / 10, st: 'a' });
+            toast('Score saved ✓');
+          } catch (e) { toast('Could not save score.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-ph-rk]').forEach(b => b.addEventListener('click', async () => {
+          const [id, rkStr] = b.dataset.phRk.split('|'), rk = Number(rkStr);
+          const r = logs.find(x => x.id === id);
+          const next = (r && r.rank === rk) ? null : rk;
+          try {
+            await cloud.db.collection('runlog').doc(id).update({ rank: next, st: 'a' });
+            toast(next ? 'Picked #' + next + ' Winner!' : 'Winner badge cleared');
+          } catch (e) { toast('Could not update winner.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-ph-del]').forEach(b => b.addEventListener('click', async () => {
+          if (!confirm('Remove this photo entry?')) return;
+          const id = b.dataset.phDel;
+          try {
+            await cloud.db.collection('runlog').doc(id).delete();
+            cloud.db.collection('runimg').doc(id).delete().catch(() => {});
+            toast('Photo removed');
+          } catch (e) { toast('Could not remove photo.'); }
+        }));
+      }
 
       function switchMainTab(tab) {
+        stopChessClock();
+        hubState.tid = null;
+        if (viewHubEl) viewHubEl.hidden = true;
         const isMatch = tab === 'match';
         const isPlayers = tab === 'players';
         const isStandings = tab === 'standings';
