@@ -2080,10 +2080,16 @@
     .hub-photo-img { aspect-ratio: 4/3; border-radius: 10px; overflow: hidden; background: var(--card); cursor: pointer; display: grid; place-items: center; }
     .hub-photo-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
     body.in-hub .hdr-status,
+    body.in-hub #save-pill,
+    body.in-hub #btn-landscape,
+    body.in-hub #btn-swap,
+    body.in-hub #btn-4sec,
+    body.in-hub #btn-horn,
     body.in-hub #btn-push-toggle,
-    body.in-hub #btn-report,
+    body.in-hub #btn-match-state,
+    body.in-hub #btn-next-match,
     body.in-hub #btn-reset-match,
-    body.in-hub #btn-swap-sides,
+    body.in-hub #btn-report-top,
     body.in-hub #btn-connect { display: none !important; }
     body.in-home-hub #btn-all-cards { display: none !important; }
     body:not(.in-hub) #btn-all-cards { display: inline-flex; }
@@ -5965,23 +5971,27 @@
                 return;
               }
 
-              // Support deep-link ?t=<tournamentId> (and optional &m=<matchId>)
+              // Support deep-link ?t=<tournamentId> (and optional &m=<matchId>) — only once on initial load so Firestore updates never hijack navigation
               const qs = new URLSearchParams(location.search);
               const qT = qs.get('t'), qM = qs.get('m');
-              if (qT) {
+              if (qT && !hubState.deepLinkHandled) {
                 const foundT = cloud.tournaments.find(x => x.id === qT);
                 if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo' || foundT.category === 'Sadaqat')) {
+                  hubState.deepLinkHandled = true;
                   if (hubState.tid !== foundT.id) openHubTournament(foundT);
                   else renderHub();
                 } else if (foundT && qM && (!state.linked || state.linked.matchId !== qM)) {
+                  hubState.deepLinkHandled = true;
                   const foundM = (foundT.matches || []).find(x => x.id === qM);
                   if (foundM) loadMatchFromTournament(foundT, foundM);
                 } else if (foundT && !qM && !state.linked && !hubState.autoOpened) {
+                  hubState.deepLinkHandled = true;
                   hubState.autoOpened = true;
                   cloud.pickerTid = foundT.id;
                   connectModal.hidden = false;
                   renderConnectModal();
                 } else if (state.linked) {
+                  hubState.deepLinkHandled = true;
                   syncLinkedRostersFromCloud();
                 }
               } else if (state.linked) {
