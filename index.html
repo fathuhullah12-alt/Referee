@@ -6160,11 +6160,11 @@
             return pend ? `${pend} run(s) waiting approval` : 'Run approvals & leaderboard';
           }
           if (cat === 'Photo') {
-            const cnt = hubState.runlog.filter(r => r.t === t.id && r.kind === 'photo').length;
+            const cnt = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'photo')).length;
             return `${cnt} photo${cnt === 1 ? '' : 's'} · Judge scoring & EXIF`;
           }
           if (cat === 'Sadaqat') {
-            const cnt = hubState.runlog.filter(r => r.t === t.id && r.kind === 'sadaqat').length;
+            const cnt = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).length;
             return `${cnt} slip${cnt === 1 ? '' : 's'} · Target & OCR verification`;
           }
           const ms = (t.matches || []).filter(m => m.home && m.away);
@@ -6307,7 +6307,7 @@
       function renderSadaqatHub(t) {
         const cfg = (t.sadaqat && typeof t.sadaqat === 'object') ? t.sadaqat : { target: 5000, step: 5000, autoConfirm: true, cur: 'MVR', manual: [] };
         const cur = cfg.cur || 'MVR';
-        const logs = hubState.runlog.filter(r => r.t === t.id && r.kind === 'sadaqat').sort((a, b) => (b.at || 0) - (a.at || 0));
+        const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).sort((a, b) => (b.at || 0) - (a.at || 0));
         let raised = 0;
         const isConf = r => r.st === 'a' || (cfg.autoConfirm !== false && r.st !== 'r');
         logs.forEach(r => { if (isConf(r)) raised += +(r.amount != null ? r.amount : r.km) || 0; });
