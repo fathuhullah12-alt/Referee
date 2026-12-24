@@ -3279,7 +3279,7 @@
         team.gk = playerName || '';
         if (team.gk && team.gk !== prev) {
           addEvent(teamKey, 'info', prev ? 'GK changed' : 'GK set', `${team.gk} (${team.name})`, team.gk);
-          toast(`🧤 GK set: ${team.gk} (${team.name})`);
+          toast(`GK set: ${team.gk} (${team.name})`);
         }
         saveState(); render();
       }
@@ -3307,7 +3307,7 @@
         const p = team.players.find(x => x.name === target);
         if (p) p.saves = (p.saves || 0) + 1;
         addEvent(teamKey, 'save', 'GK Save', `${target} (${team.name})`, target);
-        toast(`🧤 Save · ${target}${p ? ` (${p.saves})` : ''}`);
+        toast(`Save · ${target}${p ? ` (${p.saves})` : ''}`);
         saveState(); render();
       }
 
@@ -3338,7 +3338,7 @@
                   addEvent(teamKey, 'info', prev ? 'GK changed' : 'GK set', `${nm} (${team.name})`, nm);
                 }
                 if (recordSaveAfter) recordSave(teamKey, nm, 1);
-                else { saveState(); render(); toast(`🧤 GK: ${nm}`); }
+                else { saveState(); render(); toast(`GK: ${nm}`); }
               });
             });
             acts.querySelector('#am-gk-ok').addEventListener('click', () => {
@@ -3351,7 +3351,7 @@
                 addEvent(teamKey, 'info', prev ? 'GK changed' : 'GK set', `${nm} (${team.name})`, nm);
               }
               if (recordSaveAfter) recordSave(teamKey, nm, 1);
-              else { saveState(); render(); toast(`🧤 GK: ${nm}`); }
+              else { saveState(); render(); toast(`GK: ${nm}`); }
             });
           },
           `<button class="btn btn-sm" type="button" id="am-gk-ok">${recordSaveAfter ? 'Set GK & +Save' : 'Set GK'}</button>`
@@ -4573,14 +4573,14 @@
                 <label style="display:grid;gap:4px;">
                   <span class="kicker">Goal Type</span>
                   <select class="input" id="ee-og">
-                    <option value="0" ${!editOg ? 'selected' : ''}>⚽ Regular Goal</option>
+                    <option value="0" ${!editOg ? 'selected' : ''}>Regular Goal</option>
                     <option value="1" ${editOg ? 'selected' : ''}>↩️ Own Goal (OG)</option>
                   </select>
                 </label>` : `
                 <label style="display:grid;gap:4px;">
                   <span class="kicker">Card Type</span>
                   <select class="input" id="ee-card">
-                    <option value="yellow" ${editCardType === 'yellow' ? 'selected' : ''}>🟨 Yellow Card</option>
+                    <option value="yellow" ${editCardType === 'yellow' ? 'selected' : ''}>Yellow Card</option>
                     <option value="red" ${editCardType === 'red' ? 'selected' : ''}>🟥 Red Card</option>
                   </select>
                 </label>`}
@@ -6898,7 +6898,7 @@
           try {
             await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
             t.photo = nextPhoto; renderHub();
-            toast(nextPub ? '📢 Results published to all members!' : 'Results hidden from members');
+            toast(nextPub ? 'Results published to all members' : 'Results hidden from members');
           } catch (err) { toast('Could not update publish status.'); }
         });
         viewHubEl.querySelectorAll('[data-ph-cur]').forEach(b => b.addEventListener('click', async () => {
@@ -6974,7 +6974,7 @@
               t.photo = nextPhoto;
               wrap.remove();
               renderHub();
-              toast(`Scored ★ ${val}/10 ✓`);
+              toast(`Scored ${val}/10`);
             } catch (e) { btnSave.disabled = false; btnSave.textContent = 'Save Score'; toast('Could not save score.'); }
           });
         }
@@ -7819,6 +7819,99 @@
         });
       }
     })();
+  </script>
+  <style>
+    .ui-ic { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -0.17em; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .ui-ic-gold { color: #eab308; }
+    .ui-ic-silver { color: #94a3b8; }
+    .ui-ic-bronze { color: #cd7f32; }
+    .ui-ic-warn { color: #f59e0b; }
+    .ui-ic-ok { color: #10b981; }
+    .ui-ic-bad { color: #ef4444; }
+  </style>
+  <script>
+  (function () {
+    const P = {
+      ball: '<circle cx="12" cy="12" r="9"/><polygon points="12,7 16,10 14.5,15 9.5,15 8,10"/>',
+      trophy: '<path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v5a6 6 0 0 1-12 0V4Z"/><path d="M12 15v5"/><path d="M8 20h8"/>',
+      camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+      scale: '<path d="M12 3v18"/><path d="M5 7h14"/><path d="M7 21h10"/><path d="M5 7l-2.5 5a3 3 0 0 0 5 0Z"/><path d="M19 7l-2.5 5a3 3 0 0 0 5 0Z"/>',
+      medal: '<circle cx="12" cy="14" r="6"/><path d="M8.5 8.5 6 3h12l-2.5 5.5"/>',
+      chess: '<path d="M9 21h6"/><path d="M10 17h4l1 4H9l1-4Z"/><path d="M8 10h8l-1 7H9l-1-7Z"/><circle cx="12" cy="6" r="2.5"/>',
+      crown: '<path d="M3 18h18l-2-10-4 4-3-6-3 6-4-4-2 10Z"/>',
+      clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 11h6"/><path d="M9 15h4"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      mega: '<path d="m3 11 18-5v12L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+      warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+      heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .9-4.5 2.5C10.5 3.9 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      check: '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>',
+      xcirc: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+      run: '<circle cx="15" cy="4" r="2"/><path d="M7 21l3-6 4 2v5"/><path d="M10 15l2-5 4 2 3-2"/><path d="M6 12l4-2"/>',
+      lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+      card: '<rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor" stroke="none"/>',
+      cards: '<rect x="6" y="4" width="12" height="16" rx="2"/><path d="M12 9l2 3-2 3-2-3 2-3z"/>',
+      star: '<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>',
+      home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+      bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+      belloff: '<path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A18 18 0 0 1 18 8"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="2" y1="2" x2="22" y2="22"/>',
+      flag: '<path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/>',
+      spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6z"/>',
+      wsq: '<rect x="4" y="4" width="16" height="16" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"/>',
+      bsq: '<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" stroke="currentColor" stroke-width="2"/>'
+    };
+    const MAP = {
+      '⚽':['ball'],'🏆':['trophy','ui-ic-gold'],'📸':['camera'],'📷':['camera'],'⚖️':['scale'],'⚖':['scale'],
+      '⭐':['star','ui-ic-gold'],'🥇':['medal','ui-ic-gold'],'🥈':['medal','ui-ic-silver'],'🥉':['medal','ui-ic-bronze'],'🏅':['medal','ui-ic-gold'],
+      '♟️':['chess'],'♟':['chess'],'👑':['crown','ui-ic-gold'],'📋':['clip'],'🧤':['shield'],'📢':['mega'],
+      '⚠️':['warn','ui-ic-warn'],'⚠':['warn','ui-ic-warn'],'🎯':['target'],'🤲':['heart'],'⏱️':['clock'],'⏱':['clock'],
+      '✅':['check','ui-ic-ok'],'❌':['xcirc','ui-ic-bad'],'🏃':['run'],'🔒':['lock'],'🃏':['cards'],'🏠':['home'],
+      '🔔':['bell'],'🔕':['belloff'],'🏁':['flag'],'✨':['spark','ui-ic-gold'],
+      '🟨':['card','ui-ic-gold'],'🟥':['card','ui-ic-bad'],'⬜':['wsq'],'⬛':['bsq']
+    };
+    const keys = Object.keys(MAP).sort((a, b) => b.length - a.length);
+    const RE = new RegExp('(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+    const SKIP = { SCRIPT:1, STYLE:1, TEXTAREA:1, INPUT:1, SELECT:1, OPTION:1, SVG:1, TITLE:1, CODE:1, PRE:1 };
+    function makeSvg(em) {
+      const spec = MAP[em]; if (!spec) return null;
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('viewBox', '0 0 24 24');
+      s.setAttribute('class', 'ui-ic' + (spec[1] ? ' ' + spec[1] : ''));
+      s.setAttribute('aria-hidden', 'true');
+      s.innerHTML = P[spec[0]] || '';
+      return s;
+    }
+    function walk(node) {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        if (node.tagName === 'OPTION' && RE.test(node.textContent)) {
+          node.textContent = node.textContent.replace(RE, '').replace(/\s{2,}/g, ' ').trim();
+          return;
+        }
+        if (SKIP[node.tagName]) return;
+        for (let c = node.firstChild; c; ) { const next = c.nextSibling; walk(c); c = next; }
+      } else if (node.nodeType === 3) {
+        const val = node.nodeValue;
+        if (!val || !RE.test(val)) return;
+        RE.lastIndex = 0;
+        const frag = document.createDocumentFragment(); let last = 0, m;
+        while ((m = RE.exec(val))) {
+          if (m.index > last) frag.appendChild(document.createTextNode(val.slice(last, m.index)));
+          const svg = makeSvg(m[0]);
+          if (svg) frag.appendChild(svg);
+          last = m.index + m[0].length;
+        }
+        if (last < val.length) frag.appendChild(document.createTextNode(val.slice(last)));
+        if (node.parentNode) node.parentNode.replaceChild(frag, node);
+      }
+    }
+    let pending = false;
+    function flush() { pending = false; walk(document.body); }
+    function schedule() { if (!pending) { pending = true; requestAnimationFrame(flush); } }
+    if (document.body) walk(document.body);
+    new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  })();
   </script>
 </body>
 </html>
