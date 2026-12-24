@@ -2081,18 +2081,63 @@
     .hub-photo-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
     body.in-hub .hdr-status,
     body.in-hub #save-pill,
-    body.in-hub #btn-landscape,
-    body.in-hub #btn-swap,
     body.in-hub #btn-4sec,
     body.in-hub #btn-horn,
-    body.in-hub #btn-push-toggle,
     body.in-hub #btn-match-state,
     body.in-hub #btn-next-match,
-    body.in-hub #btn-reset-match,
-    body.in-hub #btn-report-top,
+    body.in-hub #tools-dd,
     body.in-hub #btn-connect { display: none !important; }
     body.in-home-hub #btn-all-cards { display: none !important; }
     body:not(.in-hub) #btn-all-cards { display: inline-flex; }
+    /* Sleek Theme-Matched Selects */
+    select.input, select {
+      -webkit-appearance: none;
+      appearance: none;
+      padding-right: 32px !important;
+      cursor: pointer;
+      background-color: var(--field);
+      color: var(--fg);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%239aa5a2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 14px;
+    }
+    select option { background: var(--card); color: var(--fg); }
+    :root[data-theme="dark"] select option { background: #1a201f; color: #eef1ef; }
+    :root[data-theme="light"] select option { background: #ffffff; color: #141a19; }
+    /* Header Tools Popover */
+    .tools-dd { position: relative; }
+    .tools-menu {
+      position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+      min-width: 224px; padding: 6px; border-radius: 14px;
+      background: var(--card); border: 1px solid var(--line);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, .42);
+      display: grid; gap: 3px;
+    }
+    .tools-menu .tm-item {
+      width: 100%; justify-content: flex-start; gap: 10px;
+      padding: 8px 11px; border-radius: 10px; border: 0;
+      background: transparent; color: var(--fg);
+      font: 600 13px/1.2 var(--font-body); cursor: pointer;
+      display: inline-flex; align-items: center; text-align: left;
+    }
+    .tools-menu .tm-item:hover { background: var(--chip); }
+    .tools-menu .tm-item.is-danger { color: var(--rose-fg); }
+    .tools-menu .tm-sep { height: 1px; background: var(--line-soft); margin: 3px 4px; }
+    /* Universal Hub KPIs & Filter Bar */
+    .hub-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .hub-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px; display: grid; gap: 3px; box-shadow: var(--card-shadow); }
+    .hub-kpi small { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-muted); font-weight: 700; }
+    .hub-kpi b { font: 800 24px/1.1 var(--font-display); }
+    .hub-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    .hub-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .hub-pills button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg-muted); font: 600 12.5px/1 var(--font-body); cursor: pointer; transition: all .15s; }
+    .hub-pills button:hover { color: var(--fg); border-color: var(--line-hover); }
+    .hub-pills button.is-on { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+    /* Match Log Filter Pills */
+    .ev-flt-row { display: flex; gap: 4px; flex-wrap: wrap; margin: -2px 0 6px; }
+    .ev-flt-btn { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); color: var(--fg-muted); font: 600 11.5px/1 var(--font-body); cursor: pointer; }
+    .ev-flt-btn.is-on { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
     .home-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     .hc-card { display: grid; gap: 10px; padding: 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); text-align: left; cursor: pointer; transition: transform .14s ease, border-color .15s ease, box-shadow .18s ease; color: inherit; }
     .hc-card:hover { transform: translateY(-2px); border-color: var(--teal); box-shadow: 0 12px 26px -14px rgba(0, 0, 0, .45); }
@@ -2196,29 +2241,29 @@
         </button>
         <span class="save-pill" id="save-pill">
           <span class="dot-ok"></span>
-          <span class="save-txt">All changes saved</span>
+          <span class="save-txt">Saved</span>
         </span>
-        <button class="icon-btn" type="button" id="btn-landscape" title="Toggle landscape mode">
-          <svg class="i"><use href="#ic-rotate"/></svg><span>Landscape</span>
-        </button>
-        <button class="icon-btn" type="button" id="btn-swap" title="Swap team sides">
-          <svg class="i"><use href="#ic-swap"/></svg><span>Swap</span>
-        </button>
-        <button class="icon-btn" type="button" id="btn-4sec" title="FIFA 4-second rule countdown (set-pieces &amp; GK)">
+        <button class="icon-btn" type="button" id="btn-4sec" title="FIFA 4-second rule countdown (Shortcut: 4)">
           <span id="lbl-4sec">4s</span>
         </button>
-        <button class="icon-btn" type="button" id="btn-horn" title="Sound buzzer">
+        <button class="icon-btn" type="button" id="btn-horn" title="Sound buzzer (Shortcut: H)">
           <svg class="i"><use href="#ic-sound"/></svg>
-        </button>
-        <button class="icon-btn" type="button" id="btn-push-toggle" title="Toggle live push notifications to subscribers">
-          <span id="lbl-push-toggle">🔔 Push ON</span>
         </button>
         <button class="btn btn-sm" type="button" id="btn-match-state">Start match</button>
         <button class="btn btn-sm" type="button" id="btn-next-match" hidden>Next match →</button>
-        <button class="btn btn-danger btn-sm" type="button" id="btn-reset-match">Reset</button>
-        <button class="btn btn-ghost btn-sm" type="button" id="btn-report-top">
-          <svg class="i"><use href="#ic-print"/></svg>PDF
-        </button>
+        <div class="tools-dd" id="tools-dd">
+          <button class="btn btn-ghost btn-sm" type="button" id="btn-tools-menu" aria-haspopup="menu" aria-expanded="false" title="Match tools & settings">⋯ Tools</button>
+          <div class="tools-menu" id="tools-menu" role="menu" hidden>
+            <button class="tm-item" type="button" id="btn-swap"><svg class="i"><use href="#ic-swap"/></svg><span>Swap team sides (S)</span></button>
+            <button class="tm-item" type="button" id="btn-landscape"><svg class="i"><use href="#ic-rotate"/></svg><span>Toggle landscape</span></button>
+            <button class="tm-item" type="button" id="btn-fullscreen"><svg class="i"><use href="#ic-rotate"/></svg><span>Fullscreen focus</span></button>
+            <button class="tm-item" type="button" id="btn-push-toggle"><span id="lbl-push-toggle">🔔 Push ON</span></button>
+            <button class="tm-item" type="button" id="btn-report-top"><svg class="i"><use href="#ic-print"/></svg><span>Export Match PDF</span></button>
+            <button class="tm-item" type="button" id="btn-shortcuts"><span>Keyboard shortcuts</span></button>
+            <div class="tm-sep"></div>
+            <button class="tm-item is-danger" type="button" id="btn-reset-match"><span>Reset match</span></button>
+          </div>
+        </div>
         <button class="icon-btn theme-btn" id="theme-btn" type="button" aria-label="Switch theme">
           <svg class="i ic-sun"><use href="#ic-sun"/></svg>
           <svg class="i ic-moon"><use href="#ic-moon"/></svg>
@@ -2326,10 +2371,19 @@
               <p class="kicker">MATCH EVENTS &amp; 2-MIN SUSPENSIONS</p>
               <h3>Goals &amp; cards</h3>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="tag t-rose" id="susp-count-tag" hidden>0 Susp</span>
+              <button class="btn btn-ghost btn-xs" type="button" id="btn-undo-event" title="Undo last event (Shortcut: Z)">↩ Undo</button>
+              <button class="btn btn-ghost btn-xs" type="button" id="btn-share-summary" title="Copy formatted match summary">Share</button>
               <button class="btn btn-ghost btn-xs" type="button" id="btn-clear-events">Clear</button>
             </div>
+          </div>
+
+          <div class="ev-flt-row" id="ev-flt-row" role="group" aria-label="Filter match events">
+            <button type="button" class="ev-flt-btn is-on" data-evf="all">All</button>
+            <button type="button" class="ev-flt-btn" data-evf="goal">Goals</button>
+            <button type="button" class="ev-flt-btn" data-evf="card">Cards</button>
+            <button type="button" class="ev-flt-btn" data-evf="other">Saves &amp; Fouls</button>
           </div>
 
           <ul class="susp-banner-list" id="susp-list" hidden></ul>
@@ -4403,17 +4457,26 @@
         }));
       }
 
+      let evFilter = 'all';
       function renderEvents() {
         const list = document.getElementById('events-list');
         const empty = document.getElementById('events-empty');
         const clearBtn = document.getElementById('btn-clear-events');
+        const undoBtn = document.getElementById('btn-undo-event');
         const locked = isMatchLocked();
         if (clearBtn) clearBtn.hidden = locked;
-        empty.hidden = state.events.length > 0;
+        if (undoBtn) undoBtn.hidden = locked || !state.events.length;
+        const filteredEvs = state.events.filter(ev => {
+          if (evFilter === 'goal') return ev.type === 'goal' || ev.type === 'penalty';
+          if (evFilter === 'card') return ev.type === 'yellow' || ev.type === 'red';
+          if (evFilter === 'other') return ev.type === 'save' || ev.type === 'foul' || ev.type === 'timeout' || ev.type === 'info';
+          return true;
+        });
+        empty.hidden = filteredEvs.length > 0;
 
         // Group events half-wise so managers and admins can browse the full half-by-half timeline
         const order = ['1st Half', 'Half-Time', '2nd Half', 'Extra Time 1', 'Extra Time 2', 'Penalties'];
-        const chron = state.events.slice().reverse();
+        const chron = filteredEvs.slice().reverse();
         const groups = [];
         const byP = new Map();
         chron.forEach(ev => {
@@ -6164,8 +6227,33 @@
         switchMainTab('match');
       }
 
+      let hubCatFilter = 'all', hubSearchQ = '';
       function renderHomeCardsHub() {
-        const list = (cloud.tournaments || []).filter(t => t.category !== 'Quiz');
+        const allList = (cloud.tournaments || []).filter(t => t.category !== 'Quiz');
+        const allEvs = (hubState.events || []).filter(e => e && e.status !== 'cancelled').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const liveCnt = allList.filter(t => t.status === 'live').length + allEvs.filter(e => e.status === 'live' || e.status === 'active').length;
+        const pendRuns = hubState.runlog.filter(r => (!r.kind || r.kind === 'run') && r.st === 'p').length;
+        const pendSq = hubState.runlog.filter(r => r.kind === 'sadaqat' && r.st === 'p').length;
+        const pendTot = pendRuns + pendSq;
+
+        const q = hubSearchQ.trim().toLowerCase();
+        const catGroup = t => {
+          const c = t.category || 'Futsal';
+          if (c === 'Chess' || c === 'Run' || c === 'Photo' || c === 'Sadaqat' || c === 'Digu') return c;
+          return 'Sports';
+        };
+        const list = allList.filter(t => {
+          if (hubCatFilter === 'Events') return false;
+          if (hubCatFilter !== 'all' && catGroup(t) !== hubCatFilter) return false;
+          if (q && !String(t.name || '').toLowerCase().includes(q) && !String(t.category || '').toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const evList = allEvs.filter(ev => {
+          if (hubCatFilter !== 'all' && hubCatFilter !== 'Events') return false;
+          if (q && !String(ev.name || '').toLowerCase().includes(q)) return false;
+          return true;
+        });
+
         const iconFor = cat => cat === 'Chess' ? '♟️' : cat === 'Run' ? '🏃' : cat === 'Photo' ? '📸' : cat === 'Digu' ? '🃏' : cat === 'Sadaqat' ? '🤲' : '⚽';
         const labelFor = t => {
           const cat = t.category || 'Futsal';
@@ -6185,7 +6273,7 @@
           }
           if (cat === 'Photo') {
             const cnt = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'photo')).length;
-            return `${cnt} photo${cnt === 1 ? '' : 's'} · Judge scoring & EXIF`;
+            return `${cnt} photo${cnt === 1 ? '' : 's'} · ${t.photo && t.photo.published ? 'Results published' : 'Judge scoring & EXIF'}`;
           }
           if (cat === 'Sadaqat') {
             const cnt = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).length;
@@ -6194,14 +6282,35 @@
           const ms = (t.matches || []).filter(m => m.home && m.away);
           return `${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`;
         };
-        const evList = (hubState.events || []).filter(e => e && e.status !== 'cancelled').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const pills = [
+          ['all', 'All'],
+          ['Sports', 'Futsal & Sports'],
+          ['Chess', 'Chess'],
+          ['Digu', 'Digu'],
+          ['Run', 'Strava'],
+          ['Photo', 'Photo'],
+          ['Sadaqat', 'Sadaqat'],
+          ['Events', 'Club Events']
+        ];
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
-              <span class="tag t-green">⚖️ NPRC Universal Hub</span>
+              <span class="tag t-green">⚖️ NPRC Universal Officials Hub</span>
               <h2>Tournaments, Campaigns &amp; Events</h2>
-              <small>Select any card to open its dedicated Referee, Judge, Fundraising, or Event workspace</small>
+              <small>Select any card to launch its dedicated Referee, Judge, Fundraising, or Event workspace</small>
             </div>
+          </div>
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Active / Live</small><b style="color:var(--green-fg);">${liveCnt}</b></div>
+            <div class="hub-kpi"><small>Tournaments</small><b>${allList.length}</b></div>
+            <div class="hub-kpi"><small>Pending Approvals</small><b style="color:${pendTot ? 'var(--amber-fg)' : 'var(--fg-muted)'};">${pendTot}</b></div>
+            <div class="hub-kpi"><small>Club Events</small><b>${allEvs.length}</b></div>
+          </div>
+          <div class="hub-toolbar">
+            <div class="hub-pills" role="group" aria-label="Filter category">
+              ${pills.map(([k, lbl]) => `<button type="button" class="${hubCatFilter === k ? 'is-on' : ''}" data-hub-cat="${k}">${lbl}</button>`).join('')}
+            </div>
+            <input class="input" id="hub-srch" type="search" value="${esc(hubSearchQ)}" placeholder="Search tournament or event…" style="flex:1 1 200px;max-width:280px;min-height:36px;">
           </div>
           ${list.length ? `<div class="home-cards-grid">
             ${list.map(t => `
@@ -6219,7 +6328,7 @@
                 </div>
               </button>
             `).join('')}
-          </div>` : '<div class="ps-card"><p class="empty-note">No tournaments found in cloud yet.</p></div>'}
+          </div>` : (hubCatFilter !== 'Events' ? '<div class="ps-card"><p class="empty-note">No tournaments match this filter.</p></div>' : '')}
           ${evList.length ? `
           <div style="display:grid;gap:10px;margin-top:8px;">
             <b style="font:800 15px var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted);">📋 Club Events (${evList.length})</b>
@@ -6243,6 +6352,18 @@
             </div>
           </div>` : ''}
         `;
+        viewHubEl.querySelectorAll('[data-hub-cat]').forEach(b => b.addEventListener('click', () => {
+          hubCatFilter = b.dataset.hubCat;
+          renderHomeCardsHub();
+        }));
+        const srchEl = viewHubEl.querySelector('#hub-srch');
+        if (srchEl) srchEl.addEventListener('input', e => {
+          hubSearchQ = e.target.value;
+          const pos = e.target.selectionStart;
+          renderHomeCardsHub();
+          const s2 = document.getElementById('hub-srch');
+          if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (err) {} }
+        });
         viewHubEl.querySelectorAll('[data-hc-tid]').forEach(b => b.addEventListener('click', () => {
           const picked = cloud.tournaments.find(x => x.id === b.dataset.hcTid);
           if (!picked) return;
@@ -6615,8 +6736,7 @@
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-sm" type="button" id="ch-next-rd">+ Next Round</button>
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">🏠 All Cards</button>
             </div>
           </div>
 
@@ -6649,8 +6769,7 @@
           </div>
         `;
 
-        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
-        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelector('#hub-back').addEventListener('click', openHomeCardsHub);
         viewHubEl.querySelector('#ch-next-rd').addEventListener('click', async () => {
           const rd = generateNextChessRound(t, c);
           if (!rd) return;
@@ -6747,8 +6866,7 @@
               <small>${pending.length} pending · ${approved.length} approved · ${lb.length} runners${goal ? ' · Goal: ' + goal + ' km' : ''}</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">🏠 All Cards</button>
             </div>
           </div>
 
@@ -6772,8 +6890,7 @@
           </div>` : ''}
         `;
 
-        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
-        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelector('#hub-back').addEventListener('click', openHomeCardsHub);
         viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
         viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
           const [id, st] = b.dataset.rnSt.split('|');
@@ -7808,6 +7925,98 @@
           });
         });
       }
+
+      // ---- Sleek Overhaul: Tools Menu, Event Filters, Undo Last Event, Match Summary Share, Fullscreen & Keyboard Shortcuts ----
+      const toolsBtn = document.getElementById('btn-tools-menu');
+      const toolsMenu = document.getElementById('tools-menu');
+      if (toolsBtn && toolsMenu) {
+        toolsBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          const open = toolsMenu.hidden;
+          toolsMenu.hidden = !open;
+          toolsBtn.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', e => {
+          if (!toolsMenu.hidden && !e.target.closest('#tools-dd')) {
+            toolsMenu.hidden = true;
+            toolsBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+        toolsMenu.addEventListener('click', () => {
+          toolsMenu.hidden = true;
+          toolsBtn.setAttribute('aria-expanded', 'false');
+        });
+      }
+      const fsBtn = document.getElementById('btn-fullscreen');
+      if (fsBtn) {
+        fsBtn.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.().catch(() => toast('Fullscreen not supported on this device'));
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+          }
+        });
+      }
+      const scBtn = document.getElementById('btn-shortcuts');
+      if (scBtn) {
+        scBtn.addEventListener('click', () => {
+          openModal('Keyboard Shortcuts', `
+            <div style="display:grid;gap:8px;font-size:13.5px;">
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span>Start / Pause Match Clock</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--chip);font-weight:700;">Space</kbd></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span>FIFA 4-Second Countdown</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--chip);font-weight:700;">4</kbd></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span>Sound Buzzer / Horn</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--chip);font-weight:700;">H</kbd></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span>Swap Team Sides</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--chip);font-weight:700;">S</kbd></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Undo Last Match Event</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--chip);font-weight:700;">Z</kbd></div>
+            </div>
+          `, null, '');
+        });
+      }
+      document.querySelectorAll('#ev-flt-row [data-evf]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          evFilter = btn.dataset.evf;
+          document.querySelectorAll('#ev-flt-row [data-evf]').forEach(b => b.classList.toggle('is-on', b.dataset.evf === evFilter));
+          renderEvents();
+        });
+      });
+      function undoLastEvent() {
+        if (guardEdit()) return;
+        if (!state.events.length) { toast('No match events to undo'); return; }
+        const ev = state.events[0];
+        if (!ev) return;
+        const delBtn = document.querySelector(`#events-list [data-del-ev="${ev.id}"]`);
+        if (delBtn) { delBtn.click(); return; }
+        state.events.shift();
+        saveState(); render();
+        toast(`Undid: ${ev.label || ev.type}`);
+      }
+      const undoEvBtn = document.getElementById('btn-undo-event');
+      if (undoEvBtn) undoEvBtn.addEventListener('click', undoLastEvent);
+      const shareSumBtn = document.getElementById('btn-share-summary');
+      if (shareSumBtn) {
+        shareSumBtn.addEventListener('click', () => {
+          const A = state.teams.A, B = state.teams.B;
+          const goals = state.events.filter(e => e.type === 'goal').slice().reverse();
+          const lines = [
+            `${A.name} ${A.score} – ${B.score} ${B.name} (${state.matchStatus.toUpperCase()} · ${state.period})`,
+            goals.length ? 'Goals:\n' + goals.map(g => `• ${g.clock || ''} ${g.detail || g.player || ''} (${state.teams[g.team]?.name || ''})`).join('\n') : 'No goals yet.'
+          ];
+          const txt = lines.join('\n\n');
+          if (navigator.share) navigator.share({ title: `${A.name} vs ${B.name}`, text: txt }).catch(() => {});
+          else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Match summary copied'));
+        });
+      }
+      document.addEventListener('keydown', e => {
+        if (document.body.classList.contains('in-hub')) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (actionModal && !actionModal.hidden) return;
+        if (connectModal && !connectModal.hidden) return;
+        if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-clock-toggle')?.click(); }
+        else if (e.key === '4') { document.getElementById('btn-4sec')?.click(); }
+        else if (e.key === 'h' || e.key === 'H') { document.getElementById('btn-horn')?.click(); }
+        else if (e.key === 's' || e.key === 'S') { document.getElementById('btn-swap')?.click(); }
+        else if (e.key === 'z' || e.key === 'Z') { undoLastEvent(); }
+      });
 
       render();
       updateSyncPill();
