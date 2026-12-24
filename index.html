@@ -2134,6 +2134,11 @@
     .hub-pills button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg-muted); font: 600 12.5px/1 var(--font-body); cursor: pointer; transition: all .15s; }
     .hub-pills button:hover { color: var(--fg); border-color: var(--line-hover); }
     .hub-pills button.is-on { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+    .hub-subtabs { display: flex; gap: 6px; padding: 4px; background: var(--field); border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+    .hub-subtabs button { flex: 1 1 auto; min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--fg-muted); font: 700 13px/1 var(--font-body); cursor: pointer; white-space: nowrap; }
+    .hub-subtabs button.is-on { background: var(--card); color: var(--fg); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+    .hub-prog { height: 8px; border-radius: 999px; background: var(--field); border: 1px solid var(--line-soft); overflow: hidden; }
+    .hub-prog i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--teal), #10b981); transition: width .35s ease; }
     /* Match Log Filter Pills */
     .ev-flt-row { display: flex; gap: 4px; flex-wrap: wrap; margin: -2px 0 6px; }
     .ev-flt-btn { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); color: var(--fg-muted); font: 600 11.5px/1 var(--font-body); cursor: pointer; }
@@ -6381,27 +6386,53 @@
         }));
       }
 
+      let evHubTab = 'tasks', evTaskFlt = 'all';
       function renderEventHub(ev) {
         const tasks = ev.tasks || [];
         const budget = ev.budget || [];
+        const doneN = tasks.filter(x => x.status === 'done').length;
+        const pct = tasks.length ? Math.round(doneN / tasks.length * 100) : 0;
         const inAct = budget.filter(b => b.type === 'in').reduce((s, b) => s + (+b.act || 0), 0);
         const outAct = budget.filter(b => b.type === 'out').reduce((s, b) => s + (+b.act || 0), 0);
         const bal = inAct - outAct;
+        const fp = ev.fundPlan || {};
+        const shownTasks = tasks.map((tk, i) => ({ tk, i })).filter(({ tk }) => evTaskFlt === 'all' || (evTaskFlt === 'done' ? tk.status === 'done' : tk.status !== 'done'));
+
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
               <span class="tag t-amber">📋 Club Event Control</span>
               <h2>${esc(ev.name || 'Event')}</h2>
-              <small>${ev.date ? esc(ev.date) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · Net: MVR ${bal.toLocaleString()}</small>
+              <small>${ev.date ? esc(ev.date) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · ${doneN}/${tasks.length} tasks completed (${pct}%)</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <a class="btn btn-sm" href="https://noonuprc.com/#ev-${encodeURIComponent(ev.id)}" target="_blank" rel="noopener noreferrer">Open in Planner ↗</a>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
             </div>
           </div>
-          <div class="ps-card" style="display:grid;gap:8px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Event Tasks (${tasks.filter(x => x.status === 'done').length}/${tasks.length} Done)</h3>
-            ${tasks.length ? tasks.map((tk, i) => `
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Tasks Completed</small><b style="color:var(--green-fg);">${doneN} / ${tasks.length} (${pct}%)</b></div>
+            <div class="hub-kpi"><small>Income Received</small><b style="color:var(--teal);">MVR ${inAct.toLocaleString()}</b></div>
+            <div class="hub-kpi"><small>Costs Paid</small><b style="color:var(--rose-fg);">MVR ${outAct.toLocaleString()}</b></div>
+            <div class="hub-kpi"><small>Net Balance</small><b>MVR ${bal.toLocaleString()}</b></div>
+          </div>
+          <div class="hub-subtabs" role="tablist">
+            <button type="button" class="${evHubTab === 'tasks' ? 'is-on' : ''}" data-evtab="tasks">Tasks Checklist (${tasks.length})</button>
+            <button type="button" class="${evHubTab === 'budget' ? 'is-on' : ''}" data-evtab="budget">Budget &amp; Funding (${budget.length})</button>
+          </div>
+          ${evHubTab === 'tasks' ? `
+          <div class="ps-card" style="display:grid;gap:10px;">
+            <div class="hub-prog"><i style="width:${pct}%"></i></div>
+            <div class="hub-toolbar">
+              <div class="hub-pills">
+                ${[['all', `All (${tasks.length})`], ['todo', `To Do (${tasks.length - doneN})`], ['done', `Done (${doneN})`]].map(([k, l]) => `<button type="button" class="${evTaskFlt === k ? 'is-on' : ''}" data-evtf="${k}">${l}</button>`).join('')}
+              </div>
+              <form id="ev-add-tk" style="display:flex;gap:6px;flex:1 1 240px;max-width:360px;">
+                <input class="input" id="ev-tk-title" placeholder="Quick add task…" required style="flex:1;min-height:34px;">
+                <button class="btn btn-xs" type="submit">+ Add</button>
+              </form>
+            </div>
+            ${shownTasks.length ? shownTasks.map(({ tk, i }) => `
               <div class="ch-board">
                 <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
                   <b style="${tk.status === 'done' ? 'text-decoration:line-through;opacity:.65;' : ''}">${esc(tk.title || 'Task')}</b>
@@ -6409,25 +6440,41 @@
                 </div>
                 <button class="btn ${tk.status === 'done' ? 'btn-ghost' : ''} btn-xs" type="button" data-ev-tk="${i}">${tk.status === 'done' ? '✓ Done' : 'Mark Done'}</button>
               </div>
-            `).join('') : '<p class="empty-note">No tasks added for this event yet.</p>'}
-          </div>
-          <div class="ps-card" style="display:grid;gap:6px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Budget Summary</h3>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:14px;">
-              <span>Income received: <b style="color:var(--teal);">MVR ${inAct.toLocaleString()}</b></span>
-              <span>Costs paid: <b style="color:var(--rose-fg);">MVR ${outAct.toLocaleString()}</b></span>
-              <span>Net balance: <b>MVR ${bal.toLocaleString()}</b></span>
-            </div>
-          </div>
+            `).join('') : '<p class="empty-note">No tasks match this filter.</p>'}
+          </div>` : `
+          <div class="ps-card" style="display:grid;gap:12px;">
+            ${(+fp.target || +fp.clubFund || +fp.sponsor || +fp.volunteer) ? `
+            <div style="display:flex;gap:14px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line-soft);font-size:13px;">
+              <span>Target: <b>MVR ${(+fp.target || 0).toLocaleString()}</b></span>
+              <span>Club Fund: <b>MVR ${(+fp.clubFund || 0).toLocaleString()}</b></span>
+              <span>Sponsors: <b>MVR ${(+fp.sponsor || 0).toLocaleString()}</b></span>
+              <span>Volunteers: <b>MVR ${(+fp.volunteer || 0).toLocaleString()}</b></span>
+            </div>` : ''}
+            ${budget.length ? `<div class="ps-table-wrap"><table class="ps-table"><thead><tr><th>Item</th><th>Type</th><th>Planned</th><th>Actual</th></tr></thead><tbody>
+              ${budget.map(b => `<tr><td><b>${esc(b.label || b.cat || 'Item')}</b>${b.note ? `<small style="display:block;color:var(--fg-muted);">${esc(b.note)}</small>` : ''}</td><td><span class="tag ${b.type === 'in' ? 't-green' : 't-rose'}">${b.type === 'in' ? 'Income' : 'Cost'}</span></td><td>MVR ${(+b.plan || 0).toLocaleString()}</td><td><b>MVR ${(+b.act || 0).toLocaleString()}</b></td></tr>`).join('')}
+            </tbody></table></div>` : '<p class="empty-note">No budget lines added yet. Add them in the Event Planner.</p>'}
+          </div>`}
         `;
         viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-evtab]').forEach(b => b.addEventListener('click', () => { evHubTab = b.dataset.evtab; renderEventHub(ev); }));
+        viewHubEl.querySelectorAll('[data-evtf]').forEach(b => b.addEventListener('click', () => { evTaskFlt = b.dataset.evtf; renderEventHub(ev); }));
+        const addF = viewHubEl.querySelector('#ev-add-tk');
+        if (addF) addF.addEventListener('submit', async e => {
+          e.preventDefault();
+          const title = viewHubEl.querySelector('#ev-tk-title').value.trim();
+          if (!title) return;
+          const nextTasks = JSON.parse(JSON.stringify(tasks));
+          nextTasks.unshift({ id: 'tk_' + Date.now().toString(36), title, status: 'todo', who: (cloud.member && cloud.member.name) || '' });
+          try { await cloud.db.collection('events').doc(ev.id).update({ tasks: nextTasks }); toast('Task added'); }
+          catch (err) { toast('Could not add task.'); }
+        });
         viewHubEl.querySelectorAll('[data-ev-tk]').forEach(b => b.addEventListener('click', async () => {
           const idx = Number(b.dataset.evTk);
           const nextTasks = JSON.parse(JSON.stringify(tasks));
           nextTasks[idx].status = nextTasks[idx].status === 'done' ? 'todo' : 'done';
           try {
             await cloud.db.collection('events').doc(ev.id).update({ tasks: nextTasks });
-            toast(nextTasks[idx].status === 'done' ? 'Task marked done ✓' : 'Task reopened');
+            toast(nextTasks[idx].status === 'done' ? 'Task marked done' : 'Task reopened');
           } catch (e) { toast('Could not update task.'); }
         }));
       }
@@ -6449,43 +6496,100 @@
         else if (t.category === 'Digu') renderDiguHub(t);
       }
 
-      // ---- 5. DIGU · GIN RUMMY REFEREE HUB (1v1 Match Scoring & Live Sync) ----
+      // ---- 5. DIGU · GIN RUMMY REFEREE HUB (1v1 Match Scoring, Quick Points & Live Leaderboard) ----
+      let dgTab = 'matches', dgFlt = 'all', dgSrch = '';
       function renderDiguHub(t) {
-        const matches = (t.matches || []).filter(m => m && (m.home || m.away));
+        const allMatches = (t.matches || []).filter(m => m && (m.home || m.away));
         const teams = t.teams || t.squads || [];
+        const liveN = allMatches.filter(m => m.status === 'live').length;
+        const doneN = allMatches.filter(m => m.status === 'completed').length;
+        const q = dgSrch.trim().toLowerCase();
+        const matches = allMatches.filter(m => {
+          const st = m.status || 'upcoming';
+          if (dgFlt !== 'all' && st !== dgFlt) return false;
+          if (q && !String(m.home || '').toLowerCase().includes(q) && !String(m.away || '').toLowerCase().includes(q)) return false;
+          return true;
+        });
+        // Auto-computed Digu player leaderboard
+        const lbMap = {};
+        const addP = nm => { if (!nm || nm === 'TBD') return null; return lbMap[nm] || (lbMap[nm] = { name: nm, p: 0, w: 0, l: 0, pts: 0 }); };
+        allMatches.forEach(m => {
+          if (m.status !== 'completed' && m.status !== 'live') return;
+          const a = addP(m.home), b = addP(m.away);
+          const hs = +m.homeScore || 0, as = +m.awayScore || 0;
+          if (a) { a.p++; a.pts += hs; if (m.status === 'completed') { if (hs > as) a.w++; else if (hs < as) a.l++; } }
+          if (b) { b.p++; b.pts += as; if (m.status === 'completed') { if (as > hs) b.w++; else if (as < hs) b.l++; } }
+        });
+        const lb = Object.values(lbMap).sort((a, b) => b.w - a.w || b.pts - a.pts || a.name.localeCompare(b.name));
+
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
               <span class="tag t-green">🃏 Digu · Gin Rummy Referee Panel</span>
               <h2>${esc(t.name)}</h2>
-              <small>${matches.length} match${matches.length === 1 ? '' : 'es'} · ${teams.length} player${teams.length === 1 ? '' : 's'} · Live sync to Main App</small>
+              <small>${allMatches.length} matches · ${liveN} live · ${doneN} finished · Live sync to Main App</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" type="button" id="dg-copy">Copy Results</button>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
             </div>
           </div>
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Total Matches</small><b>${allMatches.length}</b></div>
+            <div class="hub-kpi"><small>Live Now</small><b style="color:var(--rose-fg);">${liveN}</b></div>
+            <div class="hub-kpi"><small>Completed</small><b style="color:var(--green-fg);">${doneN}</b></div>
+            <div class="hub-kpi"><small>Players</small><b>${teams.length || lb.length}</b></div>
+          </div>
+          <div class="hub-subtabs" role="tablist">
+            <button type="button" class="${dgTab === 'matches' ? 'is-on' : ''}" data-dgtab="matches">Matches (${allMatches.length})</button>
+            <button type="button" class="${dgTab === 'lb' ? 'is-on' : ''}" data-dgtab="lb">Player Leaderboard (${lb.length})</button>
+          </div>
+          ${dgTab === 'matches' ? `
           <div class="ps-card" style="display:grid;gap:10px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Matches (${matches.length})</h3>
+            <div class="hub-toolbar">
+              <div class="hub-pills">
+                ${[['all', 'All'], ['live', `Live (${liveN})`], ['upcoming', 'Upcoming'], ['completed', `Done (${doneN})`]].map(([k, l]) => `<button type="button" class="${dgFlt === k ? 'is-on' : ''}" data-dgflt="${k}">${l}</button>`).join('')}
+              </div>
+              <input class="input" id="dg-srch" type="search" value="${esc(dgSrch)}" placeholder="Search player…" style="flex:1 1 180px;max-width:240px;min-height:34px;">
+            </div>
             ${matches.length ? matches.map((m, idx) => {
               const hs = m.homeScore != null ? +m.homeScore : 0, as = m.awayScore != null ? +m.awayScore : 0;
               const st = m.status || 'upcoming';
+              const p1 = (m.home || 'P1').split(' ')[0], p2 = (m.away || 'P2').split(' ')[0];
               return `<div class="ch-board" style="flex-wrap:wrap;gap:10px;">
-                <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:3px;min-width:200px;">
+                <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:3px;min-width:210px;">
                   <small style="color:var(--fg-muted);">${esc(m.round || 'Match ' + (idx + 1))} · <b style="text-transform:uppercase;color:${st === 'live' ? 'var(--rose-fg)' : st === 'completed' ? 'var(--teal)' : 'var(--fg-muted)'}">${esc(st)}</b></small>
-                  <b>${esc(m.home || 'TBD')} <span style="color:var(--teal);padding:0 6px;">${hs} – ${as}</span> ${esc(m.away || 'TBD')}</b>
+                  <b style="font-size:15.5px;">${esc(m.home || 'TBD')} <span style="color:var(--teal);padding:0 6px;">${hs} – ${as}</span> ${esc(m.away || 'TBD')}</b>
                 </div>
-                <div class="ch-res-btns" style="flex-wrap:wrap;">
-                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|-1">${esc((m.home || 'P1').split(' ')[0])} −1</button>
-                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|1">${esc((m.home || 'P1').split(' ')[0])} +1</button>
-                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|-1">${esc((m.away || 'P2').split(' ')[0])} −1</button>
-                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|1">${esc((m.away || 'P2').split(' ')[0])} +1</button>
-                  <button class="btn btn-ghost btn-xs" type="button" data-dg-st="${esc(m.id)}|${st === 'live' ? 'completed' : 'live'}">${st === 'live' ? '✓ Finish' : st === 'completed' ? 'Reopen Live' : '▶ Start Live'}</button>
+                <div class="ch-res-btns" style="flex-wrap:wrap;gap:5px;">
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|-1">${esc(p1)} −1</button>
+                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|1">${esc(p1)} +1</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|5">${esc(p1)} +5</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|-1">${esc(p2)} −1</button>
+                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|1">${esc(p2)} +1</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|5">${esc(p2)} +5</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-st="${esc(m.id)}|${st === 'live' ? 'completed' : 'live'}">${st === 'live' ? '✓ Finish' : st === 'completed' ? 'Reopen' : '▶ Start'}</button>
                 </div>
               </div>`;
-            }).join('') : '<p class="empty-note">No Digu matches scheduled yet. Add matches in the Main App and they will appear here live.</p>'}
-          </div>
+            }).join('') : '<p class="empty-note">No Digu matches match this filter.</p>'}
+          </div>` : `
+          <div class="ps-card">
+            <div class="ps-table-wrap">
+              ${lb.length ? `<table class="ps-table"><thead><tr><th>#</th><th>Player</th><th>Played</th><th>Wins</th><th>Losses</th><th>Total Pts</th></tr></thead><tbody>
+                ${lb.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b></td><td>${r.p}</td><td style="color:var(--green-fg);font-weight:700;">${r.w}</td><td>${r.l}</td><td><b>${r.pts}</b></td></tr>`).join('')}
+              </tbody></table>` : '<p class="empty-note">Start scoring matches to populate the live Digu leaderboard.</p>'}
+            </div>
+          </div>`}
         `;
         viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-dgtab]').forEach(b => b.addEventListener('click', () => { dgTab = b.dataset.dgtab; renderDiguHub(t); }));
+        viewHubEl.querySelectorAll('[data-dgflt]').forEach(b => b.addEventListener('click', () => { dgFlt = b.dataset.dgflt; renderDiguHub(t); }));
+        const sr = viewHubEl.querySelector('#dg-srch');
+        if (sr) sr.addEventListener('input', e => { dgSrch = e.target.value; const pos = e.target.selectionStart; renderDiguHub(t); const s2 = document.getElementById('dg-srch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (err) {} } });
+        viewHubEl.querySelector('#dg-copy').addEventListener('click', () => {
+          const txt = `${t.name} (Digu)\n` + allMatches.map(m => `• ${m.home} ${m.homeScore || 0} – ${m.awayScore || 0} ${m.away} (${m.status || 'upcoming'})`).join('\n');
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Digu results copied'));
+        });
         async function saveDiguMatches(nextMatches, msg) {
           try { await cloud.db.collection('tournaments').doc(t.id).update({ matches: nextMatches }); toast(msg); }
           catch (e) { toast('Could not update Digu match.'); }
@@ -6504,44 +6608,72 @@
           const next = JSON.parse(JSON.stringify(t.matches || []));
           const hit = next.find(x => x.id === mid); if (!hit) return;
           hit.status = st;
-          saveDiguMatches(next, st === 'completed' ? 'Match finished ✓' : 'Match live ▶');
+          saveDiguMatches(next, st === 'completed' ? 'Match finished' : 'Match live');
         }));
       }
 
-      // ---- 4. SADAQAT FUNDRAISING HUB (Auto-stepping Target + OCR Verification) ----
+      // ---- 4. SADAQAT FUNDRAISING HUB (Auto-stepping Target + OCR Verification + Offline Donations) ----
+      let sqHubFlt = 'all', sqHubSrch = '';
       function renderSadaqatHub(t) {
         const cfg = (t.sadaqat && typeof t.sadaqat === 'object') ? t.sadaqat : { target: 5000, step: 5000, autoConfirm: true, cur: 'MVR', manual: [] };
         const cur = cfg.cur || 'MVR';
-        const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).sort((a, b) => (b.at || 0) - (a.at || 0));
-        let raised = 0;
+        const allLogs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).sort((a, b) => (b.at || 0) - (a.at || 0));
+        let raised = 0, confCnt = 0, pendCnt = 0, ocrOkCnt = 0;
         const isConf = r => r.st === 'a' || (cfg.autoConfirm !== false && r.st !== 'r');
-        logs.forEach(r => { if (isConf(r)) raised += +(r.amount != null ? r.amount : r.km) || 0; });
-        (cfg.manual || []).forEach(m => { raised += +m.amount || 0; });
+        allLogs.forEach(r => {
+          if (isConf(r)) { raised += +(r.amount != null ? r.amount : r.km) || 0; confCnt++; }
+          else if (r.st === 'p') pendCnt++;
+          if (r.ocrMatch === true) ocrOkCnt++;
+        });
+        (cfg.manual || []).forEach(m => { raised += +m.amount || 0; confCnt++; });
         let target = Math.max(100, +cfg.target || 5000), step = Math.max(100, +cfg.step || target), tier = 1;
         while (raised >= target * 0.85 && tier < 50) { target += step; tier++; }
         const pct = Math.min(100, Math.round((raised / target) * 100));
+        const q = sqHubSrch.trim().toLowerCase();
+        const logs = allLogs.filter(r => {
+          if (sqHubFlt === 'pending' && r.st !== 'p') return false;
+          if (sqHubFlt === 'confirmed' && !isConf(r)) return false;
+          if (sqHubFlt === 'rejected' && r.st !== 'r') return false;
+          if (sqHubFlt === 'mismatch' && r.ocrMatch !== false) return false;
+          if (q && !String(r.name || r.member || '').toLowerCase().includes(q) && !String(r.note || '').toLowerCase().includes(q)) return false;
+          return true;
+        });
 
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
               <span class="tag t-green">🤲 Sadaqat Fundraising · Tier ${tier}</span>
               <h2>${esc(t.name)}</h2>
-              <small>Raised <b>${cur} ${raised.toLocaleString()}</b> of <b>${cur} ${target.toLocaleString()}</b> (${pct}%) · Auto-confirm: ${cfg.autoConfirm !== false ? 'ON' : 'OFF'}</small>
+              <small>Target auto-steps by +${cur} ${step.toLocaleString()} at 85% · Auto-confirm: ${cfg.autoConfirm !== false ? 'ON' : 'OFF'}</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-ghost btn-sm" type="button" id="sqh-auto">Auto-confirm: ${cfg.autoConfirm !== false ? 'ON ✓' : 'OFF'}</button>
+              <button class="btn btn-sm" type="button" id="sqh-add-off">+ Offline Donation</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="sqh-auto">Auto-confirm: ${cfg.autoConfirm !== false ? 'ON' : 'OFF'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="sqh-share">Copy Update</button>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
             </div>
           </div>
-          <div class="ps-card" style="display:grid;gap:8px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Donation Slips (${logs.length})</h3>
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Total Raised</small><b style="color:var(--green-fg);">${cur} ${raised.toLocaleString()}</b></div>
+            <div class="hub-kpi"><small>Current Goal (Tier ${tier})</small><b>${cur} ${target.toLocaleString()} (${pct}%)</b></div>
+            <div class="hub-kpi"><small>Confirmed Donations</small><b>${confCnt}</b></div>
+            <div class="hub-kpi"><small>Pending / OCR Verified</small><b style="color:${pendCnt ? 'var(--amber-fg)' : 'var(--teal)'};">${pendCnt} pend · ${ocrOkCnt} OCR</b></div>
+          </div>
+          <div class="ps-card" style="display:grid;gap:10px;">
+            <div class="hub-prog"><i style="width:${pct}%"></i></div>
+            <div class="hub-toolbar">
+              <div class="hub-pills">
+                ${[['all', `All (${allLogs.length})`], ['pending', `Pending (${pendCnt})`], ['confirmed', 'Confirmed'], ['mismatch', 'OCR Mismatch'], ['rejected', 'Rejected']].map(([k, l]) => `<button type="button" class="${sqHubFlt === k ? 'is-on' : ''}" data-sqflt="${k}">${l}</button>`).join('')}
+              </div>
+              <input class="input" id="sq-srch" type="search" value="${esc(sqHubSrch)}" placeholder="Search donor or note…" style="flex:1 1 180px;max-width:240px;min-height:34px;">
+            </div>
             ${logs.length ? logs.map(r => {
               const amt = +(r.amount != null ? r.amount : r.km) || 0;
-              const ocrTxt = r.ocrMatch === true ? ' · ✓ OCR Verified' : r.ocrMatch === false && r.ocrAmt ? ` · ⚠️ OCR: ${cur} ${r.ocrAmt}` : '';
+              const ocrTxt = r.ocrMatch === true ? ' · OCR Verified' : r.ocrMatch === false && r.ocrAmt ? ` · OCR Mismatch (${cur} ${r.ocrAmt})` : '';
               return `<div class="ch-board">
                 <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
                   <b>${esc(r.name || r.member)}${r.anon ? ' (Anonymous)' : ''} · ${cur} ${amt.toLocaleString()}</b>
-                  <small style="color:var(--fg-muted);">${r.st === 'r' ? 'Rejected' : isConf(r) ? 'Confirmed ✓' : 'Pending'}${esc(ocrTxt)}${r.note ? ' · ' + esc(r.note) : ''}</small>
+                  <small style="color:var(--fg-muted);">${r.st === 'r' ? 'Rejected' : isConf(r) ? 'Confirmed' : 'Pending'}${esc(ocrTxt)}${r.note ? ' · ' + esc(r.note) : ''}</small>
                 </div>
                 <div class="ch-res-btns">
                   <button class="btn btn-ghost btn-xs" type="button" data-rn-img="${esc(r.id)}" data-rn-lbl="${esc((r.name || '') + ' · ' + cur + ' ' + amt)}">📷 Slip</button>
@@ -6550,10 +6682,25 @@
                   <button class="btn btn-ghost btn-xs" type="button" data-rn-del="${esc(r.id)}" style="color:var(--rose-fg);">Delete</button>
                 </div>
               </div>`;
-            }).join('') : '<p class="empty-note">No donation slips uploaded yet.</p>'}
+            }).join('') : '<p class="empty-note">No donation slips match this filter.</p>'}
           </div>
         `;
         viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-sqflt]').forEach(b => b.addEventListener('click', () => { sqHubFlt = b.dataset.sqflt; renderSadaqatHub(t); }));
+        const sr = viewHubEl.querySelector('#sq-srch');
+        if (sr) sr.addEventListener('input', e => { sqHubSrch = e.target.value; const pos = e.target.selectionStart; renderSadaqatHub(t); const s2 = document.getElementById('sq-srch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (err) {} } });
+        viewHubEl.querySelector('#sqh-share').addEventListener('click', () => {
+          const txt = `${t.name}\nRaised: ${cur} ${raised.toLocaleString()} of ${cur} ${target.toLocaleString()} (${pct}% · Tier ${tier})\nTotal donations: ${confCnt}`;
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Fundraising update copied'));
+        });
+        viewHubEl.querySelector('#sqh-add-off').addEventListener('click', async () => {
+          const who = prompt('Donor name (leave blank for Anonymous):', '') || 'Anonymous';
+          const amt = parseFloat(prompt(`Amount (${cur}):`, ''));
+          if (!(amt > 0)) return;
+          const next = Object.assign({}, cfg, { manual: [{ id: 'm_' + Date.now().toString(36), name: who.trim() || 'Anonymous', amount: Math.round(amt * 100) / 100, at: Date.now() }, ...(cfg.manual || [])] });
+          try { await cloud.db.collection('tournaments').doc(t.id).update({ sadaqat: next }); t.sadaqat = next; renderHub(); toast('Offline donation added'); }
+          catch (err) { toast('Could not add offline donation.'); }
+        });
         viewHubEl.querySelector('#sqh-auto').addEventListener('click', async () => {
           const next = Object.assign({}, cfg, { autoConfirm: cfg.autoConfirm === false });
           try { await cloud.db.collection('tournaments').doc(t.id).update({ sadaqat: next }); toast('Auto-confirm ' + (next.autoConfirm ? 'ON' : 'OFF')); } catch (e) { toast('Could not update setting.'); }
@@ -6561,17 +6708,17 @@
         viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
         viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
           const [id, st] = b.dataset.rnSt.split('|');
-          const row = logs.find(x => x.id === id);
+          const row = allLogs.find(x => x.id === id);
           try {
             if (row && row._slip) await cloud.db.collection('fundslips').doc(id).update({ status: st === 'a' ? 'received' : 'rejected' });
             else await cloud.db.collection('runlog').doc(id).update({ st });
-            toast(st === 'a' ? 'Slip confirmed ✓' : 'Slip rejected');
+            toast(st === 'a' ? 'Slip confirmed' : 'Slip rejected');
           } catch (e) { toast('Could not update slip.'); }
         }));
         viewHubEl.querySelectorAll('[data-rn-del]').forEach(b => b.addEventListener('click', async () => {
           if (!confirm('Delete this donation slip?')) return;
           const id = b.dataset.rnDel;
-          const row = logs.find(x => x.id === id);
+          const row = allLogs.find(x => x.id === id);
           try {
             if (row && row._slip) await cloud.db.collection('fundslips').doc(id).delete();
             else { await cloud.db.collection('runlog').doc(id).delete(); cloud.db.collection('runimg').doc(id).delete().catch(() => {}); }
@@ -6678,6 +6825,7 @@
         return out;
       }
 
+      let chHubTab = 'pairings', chRdFilter = 0;
       function renderChessHub(t) {
         const c = chNorm(t);
         const rows = chStandings(t, c);
@@ -6685,12 +6833,18 @@
         const pName = id => { const p = c.players.find(x => x.id === id); return p ? p.name : 'Bye'; };
         const fmtPts = x => { const w = Math.floor(x); return (x - w >= 0.5) ? (w ? w + '½' : '½') : String(w); };
         const clk = hubState.clock;
+        if (clk.inc == null) clk.inc = 0;
+        const totalGames = c.rounds.reduce((s, rd) => s + rd.filter(g => g.b).length, 0);
+        const doneGames = c.rounds.reduce((s, rd) => s + rd.filter(g => g.b && g.r).length, 0);
+        const leader = rows.length ? `${rows[0].p.name} (${fmtPts(rows[0].pts)})` : '—';
+        if (chRdFilter > c.rounds.length) chRdFilter = 0;
 
-        const roundsHtml = c.rounds.length ? c.rounds.map((rd, ri) => `
+        const roundList = c.rounds.map((rd, ri) => ({ rd, ri })).filter(x => !chRdFilter || (x.ri + 1) === chRdFilter).reverse();
+        const roundsHtml = roundList.length ? roundList.map(({ rd, ri }) => `
           <div class="ps-card" style="display:grid;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <b style="font:800 16px var(--font-display);text-transform:uppercase;">Round ${ri + 1}</b>
-              <small style="color:var(--fg-muted);">${rd.length} ${rd.length === 1 ? 'board' : 'boards'}</small>
+              <small style="color:var(--fg-muted);">${rd.filter(g => !g.b || g.r).length}/${rd.length} finished</small>
             </div>
             ${rd.map((g, gi) => {
               if (!g.b) return `<div class="ch-board"><div class="ch-pair"><b>${esc(pName(g.w))}</b><span class="tag t-green">BYE (+1)</span></div></div>`;
@@ -6716,7 +6870,7 @@
               `;
             }).join('')}
           </div>
-        `).reverse().join('') : '<div class="ps-card"><p class="empty-note">No rounds paired yet. Tap <b>+ Next Round</b> to pair Round 1.</p></div>';
+        `).join('') : '<div class="ps-card"><p class="empty-note">No rounds paired yet. Tap <b>+ Next Round</b> to pair Round 1.</p></div>';
 
         const stHtml = rows.length ? `
           <table class="ps-table">
@@ -6732,19 +6886,43 @@
             <div>
               <span class="tag t-green">♟️ Chess Referee · ${esc(fmtLabel)}</span>
               <h2>${esc(t.name)}</h2>
-              <small>${c.players.length} players · ${c.rounds.length} round(s) · Synced live with noonuprc.com</small>
+              <small>${c.players.length} players · ${c.rounds.length} round(s) · Live sync to Main App</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-sm" type="button" id="ch-next-rd">+ Next Round</button>
+              ${c.rounds.length ? `<button class="btn btn-ghost btn-sm" type="button" id="ch-undo-rd" title="Delete last paired round">↩ Undo Round</button>` : ''}
+              <button class="btn btn-ghost btn-sm" type="button" id="ch-copy">Copy Standings</button>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-back">🏠 All Cards</button>
             </div>
           </div>
-
-          <div class="ps-card" style="display:grid;gap:10px;">
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Players</small><b>${c.players.length}</b></div>
+            <div class="hub-kpi"><small>Rounds Paired</small><b>${c.rounds.length}</b></div>
+            <div class="hub-kpi"><small>Games Completed</small><b style="color:var(--green-fg);">${doneGames} / ${totalGames}</b></div>
+            <div class="hub-kpi"><small>Current Leader</small><b style="font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(leader)}</b></div>
+          </div>
+          <div class="hub-subtabs" role="tablist">
+            <button type="button" class="${chHubTab === 'pairings' ? 'is-on' : ''}" data-chtab="pairings">Pairings &amp; Results (${c.rounds.length})</button>
+            <button type="button" class="${chHubTab === 'standings' ? 'is-on' : ''}" data-chtab="standings">Live Standings</button>
+            <button type="button" class="${chHubTab === 'clock' ? 'is-on' : ''}" data-chtab="clock">⏱️ Chess Clock</button>
+          </div>
+          ${chHubTab === 'pairings' ? `
+            ${c.rounds.length > 1 ? `<div class="hub-pills">
+              <button type="button" class="${chRdFilter === 0 ? 'is-on' : ''}" data-chrf="0">All Rounds</button>
+              ${c.rounds.map((_, idx) => `<button type="button" class="${chRdFilter === idx + 1 ? 'is-on' : ''}" data-chrf="${idx + 1}">Round ${idx + 1}</button>`).join('')}
+            </div>` : ''}
+            ${roundsHtml}
+          ` : chHubTab === 'standings' ? `
+          <div class="ps-card">
+            <h3 style="margin:0 0 8px;font:800 16px var(--font-display);text-transform:uppercase;">Live Standings (${esc(fmtLabel)})</h3>
+            <div class="ps-table-wrap">${stHtml}</div>
+          </div>` : `
+          <div class="ps-card" style="display:grid;gap:12px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <b style="font:800 15px var(--font-display);text-transform:uppercase;">⏱️ Live Chess Clock</b>
+              <b style="font:800 16px var(--font-display);text-transform:uppercase;">⏱️ Live Chess Clock (${clk.mins}m + ${clk.inc}s)</b>
               <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                ${[3, 5, 10, 15].map(m => `<button class="btn btn-ghost btn-xs" type="button" data-cc-min="${m}">${m}m</button>`).join('')}
+                ${[3, 5, 10, 15].map(m => `<button class="btn ${clk.mins === m ? '' : 'btn-ghost'} btn-xs" type="button" data-cc-min="${m}">${m}m</button>`).join('')}
+                ${[0, 2, 5, 10].map(inc => `<button class="btn ${clk.inc === inc ? '' : 'btn-ghost'} btn-xs" type="button" data-cc-inc="${inc}">+${inc}s</button>`).join('')}
                 <button class="btn btn-ghost btn-xs" type="button" id="cc-pause">Pause</button>
                 <button class="btn btn-ghost btn-xs" type="button" id="cc-reset">Reset</button>
               </div>
@@ -6759,22 +6937,28 @@
                 <b id="cc-b-txt">${fmtClock(clk.b)}</b>
               </button>
             </div>
-          </div>
-
-          ${roundsHtml}
-
-          <div class="ps-card">
-            <h3 style="margin:0 0 8px;font:800 16px var(--font-display);text-transform:uppercase;">Live Standings</h3>
-            <div class="ps-table-wrap">${stHtml}</div>
-          </div>
+          </div>`}
         `;
 
         viewHubEl.querySelector('#hub-back').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-chtab]').forEach(b => b.addEventListener('click', () => { chHubTab = b.dataset.chtab; renderChessHub(t); }));
+        viewHubEl.querySelectorAll('[data-chrf]').forEach(b => b.addEventListener('click', () => { chRdFilter = Number(b.dataset.chrf); renderChessHub(t); }));
+        viewHubEl.querySelector('#ch-copy').addEventListener('click', () => {
+          const txt = `${t.name} (${fmtLabel} Standings)\n` + rows.map((r, i) => `${i + 1}. ${r.p.name} — ${fmtPts(r.pts)} pts (${r.w}-${r.d}-${r.l})`).join('\n');
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Chess standings copied'));
+        });
         viewHubEl.querySelector('#ch-next-rd').addEventListener('click', async () => {
           const rd = generateNextChessRound(t, c);
           if (!rd) return;
           c.rounds.push(rd);
+          chHubTab = 'pairings'; chRdFilter = c.rounds.length;
           try { await saveChessToCloud(t, c); toast('Round ' + c.rounds.length + ' paired & synced!'); } catch (e) { toast('Could not save round.'); }
+        });
+        const undoRd = viewHubEl.querySelector('#ch-undo-rd');
+        if (undoRd) undoRd.addEventListener('click', async () => {
+          if (!confirm(`Remove Round ${c.rounds.length}? Any results in that round will be cleared.`)) return;
+          c.rounds.pop(); chRdFilter = 0;
+          try { await saveChessToCloud(t, c); toast('Last round removed'); } catch (e) { toast('Could not undo round.'); }
         });
         viewHubEl.querySelectorAll('[data-ch-res]').forEach(b => b.addEventListener('click', async () => {
           const [ri, gi, res] = b.dataset.chRes.split('|');
@@ -6790,6 +6974,7 @@
         }));
 
         const startTurn = side => {
+          if (clk.turn && clk.turn !== side && clk.inc > 0) clk[clk.turn] += clk.inc;
           clk.turn = side;
           if (!clk.timer) {
             clk.timer = setInterval(() => {
@@ -6803,12 +6988,17 @@
           }
           renderChessHub(t);
         };
-        viewHubEl.querySelector('#cc-w').addEventListener('click', () => startTurn('b'));
-        viewHubEl.querySelector('#cc-b').addEventListener('click', () => startTurn('w'));
-        viewHubEl.querySelector('#cc-pause').addEventListener('click', () => { stopChessClock(); renderChessHub(t); });
-        viewHubEl.querySelector('#cc-reset').addEventListener('click', () => { stopChessClock(); clk.w = clk.b = clk.mins * 60; renderChessHub(t); });
+        const ccW = viewHubEl.querySelector('#cc-w'), ccB = viewHubEl.querySelector('#cc-b');
+        if (ccW) ccW.addEventListener('click', () => startTurn('b'));
+        if (ccB) ccB.addEventListener('click', () => startTurn('w'));
+        const ccP = viewHubEl.querySelector('#cc-pause'), ccR = viewHubEl.querySelector('#cc-reset');
+        if (ccP) ccP.addEventListener('click', () => { stopChessClock(); renderChessHub(t); });
+        if (ccR) ccR.addEventListener('click', () => { stopChessClock(); clk.w = clk.b = clk.mins * 60; renderChessHub(t); });
         viewHubEl.querySelectorAll('[data-cc-min]').forEach(b => b.addEventListener('click', () => {
           stopChessClock(); clk.mins = Number(b.dataset.ccMin); clk.w = clk.b = clk.mins * 60; renderChessHub(t);
+        }));
+        viewHubEl.querySelectorAll('[data-cc-inc]').forEach(b => b.addEventListener('click', () => {
+          clk.inc = Number(b.dataset.ccInc); renderChessHub(t);
         }));
       }
 
@@ -6831,23 +7021,30 @@
         }, '');
       }
 
+      let rnHubTab = 'pending', rnHubSrch = '';
       function renderStravaHub(t) {
         const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'run')).sort((a, b) => (b.at || 0) - (a.at || 0));
         const pending = logs.filter(r => r.st === 'p');
         const approved = logs.filter(r => r.st === 'a');
         const by = {};
+        let totalKm = 0;
         approved.forEach(r => {
+          const km = +r.km || 0; totalKm += km;
           const b = by[r.member] || (by[r.member] = { name: r.name || r.member, km: 0, runs: 0 });
-          b.km += +r.km || 0; b.runs++;
+          b.km += km; b.runs++;
         });
         const lb = Object.values(by).sort((a, b) => b.km - a.km || b.runs - a.runs);
         const goal = +(t.run && t.run.goal) || 0;
+        const q = rnHubSrch.trim().toLowerCase();
+        const matchQ = r => !q || String(r.name || r.member || '').toLowerCase().includes(q) || String(r.day || '').includes(q);
+        const pendShown = pending.filter(matchQ);
+        const allShown = logs.filter(matchQ);
 
-        const rowHtml = (r, isPend) => `
+        const rowHtml = r => `
           <div class="ch-board">
             <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
               <b>${esc(r.name || r.member)} · ${(Math.round((+r.km || 0) * 10) / 10)} km</b>
-              <small style="color:var(--fg-muted);">${esc(r.day || '')} · ${r.st === 'a' ? 'Approved ✓' : r.st === 'r' ? 'Rejected' : 'Waiting for approval'}</small>
+              <small style="color:var(--fg-muted);">${esc(r.day || '')} · ${r.st === 'a' ? 'Approved' : r.st === 'r' ? 'Rejected' : 'Waiting for approval'}</small>
             </div>
             <div class="ch-res-btns">
               <button class="btn btn-ghost btn-xs" type="button" data-rn-img="${esc(r.id)}" data-rn-lbl="${esc((r.name || '') + ' · ' + r.km + ' km')}">📷 Screenshot</button>
@@ -6866,37 +7063,63 @@
               <small>${pending.length} pending · ${approved.length} approved · ${lb.length} runners${goal ? ' · Goal: ' + goal + ' km' : ''}</small>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${pending.length ? `<button class="btn btn-sm" type="button" id="rn-approve-all">✓ Approve All (${pending.length})</button>` : ''}
+              <button class="btn btn-ghost btn-sm" type="button" id="rn-copy">Copy Leaderboard</button>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-back">🏠 All Cards</button>
             </div>
           </div>
-
-          <div class="ps-card" style="display:grid;gap:8px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Pending Approvals (${pending.length})</h3>
-            ${pending.length ? pending.map(r => rowHtml(r, true)).join('') : '<p class="empty-note">No runs waiting for approval.</p>'}
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Total Distance</small><b style="color:var(--teal);">${(Math.round(totalKm * 10) / 10)} km</b></div>
+            <div class="hub-kpi"><small>Active Runners</small><b>${lb.length}</b></div>
+            <div class="hub-kpi"><small>Pending Review</small><b style="color:${pending.length ? 'var(--amber-fg)' : 'var(--fg-muted)'};">${pending.length}</b></div>
+            <div class="hub-kpi"><small>Approved Runs</small><b style="color:var(--green-fg);">${approved.length}</b></div>
           </div>
-
+          <div class="hub-subtabs" role="tablist">
+            <button type="button" class="${rnHubTab === 'pending' ? 'is-on' : ''}" data-rntab="pending">Pending Approvals (${pending.length})</button>
+            <button type="button" class="${rnHubTab === 'lb' ? 'is-on' : ''}" data-rntab="lb">Verified Leaderboard (${lb.length})</button>
+            <button type="button" class="${rnHubTab === 'all' ? 'is-on' : ''}" data-rntab="all">All Runs (${logs.length})</button>
+          </div>
+          ${rnHubTab === 'pending' ? `
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <input class="input" id="rn-srch" type="search" value="${esc(rnHubSrch)}" placeholder="Search runner…" style="max-width:280px;min-height:34px;">
+            ${pendShown.length ? pendShown.map(rowHtml).join('') : '<p class="empty-note">No runs waiting for approval.</p>'}
+          </div>` : rnHubTab === 'lb' ? `
           <div class="ps-card">
-            <h3 style="margin:0 0 8px;font:800 16px var(--font-display);text-transform:uppercase;">Verified Leaderboard</h3>
             <div class="ps-table-wrap">
-              ${lb.length ? `<table class="ps-table"><thead><tr><th>#</th><th>Runner</th><th>Runs</th><th>Total km</th>${goal ? '<th>Goal</th>' : ''}</tr></thead><tbody>
-                ${lb.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b></td><td>${r.runs}</td><td><b>${(Math.round(r.km * 10) / 10)} km</b></td>${goal ? `<td>${Math.min(100, Math.round(r.km / goal * 100))}%</td>` : ''}</tr>`).join('')}
+              ${lb.length ? `<table class="ps-table"><thead><tr><th>#</th><th>Runner</th><th>Runs</th><th>Total km</th>${goal ? '<th>Goal Progress</th>' : ''}</tr></thead><tbody>
+                ${lb.map((r, i) => `<tr><td>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(r.name)}</b></td><td>${r.runs}</td><td><b>${(Math.round(r.km * 10) / 10)} km</b></td>${goal ? `<td style="min-width:120px;"><div class="hub-prog" style="margin-bottom:3px;"><i style="width:${Math.min(100, Math.round(r.km / goal * 100))}%"></i></div><small style="color:var(--fg-muted);">${Math.min(100, Math.round(r.km / goal * 100))}%</small></td>` : ''}</tr>`).join('')}
               </tbody></table>` : '<p class="empty-note">No approved runs yet.</p>'}
             </div>
-          </div>
-
-          ${approved.length ? `<div class="ps-card" style="display:grid;gap:8px;">
-            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Approved Runs (${approved.length})</h3>
-            ${approved.slice(0, 30).map(r => rowHtml(r, false)).join('')}
-          </div>` : ''}
+          </div>` : `
+          <div class="ps-card" style="display:grid;gap:8px;">
+            <input class="input" id="rn-srch" type="search" value="${esc(rnHubSrch)}" placeholder="Search runner or date…" style="max-width:280px;min-height:34px;">
+            ${allShown.length ? allShown.slice(0, 50).map(rowHtml).join('') : '<p class="empty-note">No runs logged yet.</p>'}
+          </div>`}
         `;
 
         viewHubEl.querySelector('#hub-back').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-rntab]').forEach(b => b.addEventListener('click', () => { rnHubTab = b.dataset.rntab; renderStravaHub(t); }));
+        const sr = viewHubEl.querySelector('#rn-srch');
+        if (sr) sr.addEventListener('input', e => { rnHubSrch = e.target.value; const pos = e.target.selectionStart; renderStravaHub(t); const s2 = document.getElementById('rn-srch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (err) {} } });
+        const appAll = viewHubEl.querySelector('#rn-approve-all');
+        if (appAll) appAll.addEventListener('click', async () => {
+          if (!confirm(`Approve all ${pending.length} pending run(s)?`)) return;
+          appAll.disabled = true; appAll.textContent = 'Approving…';
+          try {
+            await Promise.all(pending.map(r => cloud.db.collection('runlog').doc(r.id).update({ st: 'a', by: (cloud.member && cloud.member.id) || '' })));
+            toast(`Approved ${pending.length} runs`);
+          } catch (e) { toast('Could not approve all runs.'); appAll.disabled = false; }
+        });
+        viewHubEl.querySelector('#rn-copy').addEventListener('click', () => {
+          const txt = `${t.name} Leaderboard\n` + lb.map((r, i) => `${i + 1}. ${r.name} — ${(Math.round(r.km * 10) / 10)} km (${r.runs} runs)`).join('\n');
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Strava leaderboard copied'));
+        });
         viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
         viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
           const [id, st] = b.dataset.rnSt.split('|');
           try {
             await cloud.db.collection('runlog').doc(id).update({ st, by: (cloud.member && cloud.member.id) || '' });
-            toast(st === 'a' ? 'Run approved ✓' : 'Run rejected');
+            toast(st === 'a' ? 'Run approved' : 'Run rejected');
           } catch (e) { toast('Could not update run.'); }
         }));
         viewHubEl.querySelectorAll('[data-rn-del]').forEach(b => b.addEventListener('click', async () => {
@@ -6910,8 +7133,8 @@
         }));
       }
 
-      // ---- 3. PHOTO COMPETITION JUDGE PANEL (Multi-Round + Score 1-10 + Publish Results) ----
-      let phHubFilter = 0;
+      // ---- 3. PHOTO COMPETITION JUDGE PANEL (Multi-Round + Scoring Filters + KPIs + Publish Results) ----
+      let phHubFilter = 0, phHubStateFlt = 'all';
       function renderPhotoHub(t) {
         const pCfg = (t.photo && typeof t.photo === 'object') ? t.photo : {};
         const rounds = Math.max(1, Math.min(10, +pCfg.rounds || 1));
@@ -6930,13 +7153,21 @@
           if (ra !== rb) return ra - rb;
           return (+b.score || 0) - (+a.score || 0) || (b.at || 0) - (a.at || 0);
         });
+        const scoredCnt = allLogs.filter(r => r.score != null && r.score > 0).length;
+        const topScore = allLogs.reduce((mx, r) => Math.max(mx, +r.score || 0), 0);
         if (phHubFilter > rounds) phHubFilter = 0;
-        const logs = (rounds > 1 && phHubFilter > 0) ? allLogs.filter(r => r.round === phHubFilter) : allLogs;
+        const logs = allLogs.filter(r => {
+          if (rounds > 1 && phHubFilter > 0 && r.round !== phHubFilter) return false;
+          if (phHubStateFlt === 'unscored' && r.score > 0) return false;
+          if (phHubStateFlt === 'scored' && !(r.score > 0)) return false;
+          if (phHubStateFlt === 'winners' && !r.rank) return false;
+          return true;
+        });
 
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
-              <span class="tag ${published ? 't-green' : 't-rose'}">📸 Photo Judge Panel · ${published ? 'Results Published ✓' : 'Judging (Hidden from members)'}</span>
+              <span class="tag ${published ? 't-green' : 't-rose'}">📸 Photo Judge Panel · ${published ? 'Results Published' : 'Judging (Hidden)'}</span>
               <h2>${esc(t.name)}</h2>
               <small>${allLogs.length} photo(s) · ${rounds === 1 ? 'Single Round (1 photo/member)' : `${rounds} Rounds · Active: Round ${currentRound}`}</small>
             </div>
@@ -6945,25 +7176,29 @@
                 ${[1,2,3,4,5].map(n => `<option value="${n}" ${rounds === n ? 'selected' : ''}>${n === 1 ? '1 Round (1 photo)' : `${n} Rounds`}</option>`).join('')}
               </select>
               <button class="btn btn-sm" type="button" id="ph-pub" style="${published ? 'background:#10b981;border-color:#10b981;color:#fff;' : ''}">${published ? '✓ Published (Hide)' : '📢 Publish Results'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="ph-copy">Copy Winners</button>
               <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
             </div>
           </div>
+          <div class="hub-kpis">
+            <div class="hub-kpi"><small>Submitted Photos</small><b>${allLogs.length}</b></div>
+            <div class="hub-kpi"><small>Scored</small><b style="color:var(--teal);">${scoredCnt} / ${allLogs.length}</b></div>
+            <div class="hub-kpi"><small>Top Score</small><b style="color:var(--amber-fg);">${topScore ? '★ ' + topScore + '/10' : '—'}</b></div>
+            <div class="hub-kpi"><small>Results Status</small><b style="color:${published ? 'var(--green-fg)' : 'var(--rose-fg)'};font-size:18px;">${published ? 'Published' : 'Hidden'}</b></div>
+          </div>
 
-          ${rounds > 1 ? `
           <div class="ps-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <small style="color:var(--fg-muted);font-weight:700;">Active Submission Round:</small>
-              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => `<button class="btn ${currentRound === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-cur="${rn}">Round ${rn}</button>`).join('')}
+            <div class="hub-pills">
+              ${[['all', `All (${allLogs.length})`], ['unscored', `Unscored (${allLogs.length - scoredCnt})`], ['scored', `Scored (${scoredCnt})`], ['winners', 'Winners']].map(([k, l]) => `<button type="button" class="${phHubStateFlt === k ? 'is-on' : ''}" data-phsf="${k}">${l}</button>`).join('')}
             </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <small style="color:var(--fg-muted);font-weight:700;">Filter:</small>
-              <button class="btn ${phHubFilter === 0 ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="0">All (${allLogs.length})</button>
-              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => {
-                const cnt = allLogs.filter(x => x.round === rn).length;
-                return `<button class="btn ${phHubFilter === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="${rn}">R${rn} (${cnt})</button>`;
-              }).join('')}
-            </div>
-          </div>` : ''}
+            ${rounds > 1 ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <small style="color:var(--fg-muted);font-weight:700;">Active Round:</small>
+              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => `<button class="btn ${currentRound === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-cur="${rn}">R${rn}</button>`).join('')}
+              <small style="color:var(--fg-muted);font-weight:700;margin-left:6px;">View:</small>
+              <button class="btn ${phHubFilter === 0 ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="0">All</button>
+              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => `<button class="btn ${phHubFilter === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="${rn}">R${rn}</button>`).join('')}
+            </div>` : ''}
+          </div>
 
           <div class="ps-card">
             ${logs.length ? `<div class="hub-grid">
@@ -6987,7 +7222,7 @@
                   </div>
                 </div>
               `).join('')}
-            </div>` : `<p class="empty-note">${phHubFilter ? `No photos submitted in Round ${phHubFilter} yet.` : 'No photos submitted yet.'}</p>`}
+            </div>` : '<p class="empty-note">No photos match this filter.</p>'}
           </div>
         `;
 
@@ -6999,6 +7234,12 @@
           }).catch(() => {});
         });
         viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelectorAll('[data-phsf]').forEach(b => b.addEventListener('click', () => { phHubStateFlt = b.dataset.phsf; renderPhotoHub(t); }));
+        viewHubEl.querySelector('#ph-copy').addEventListener('click', () => {
+          const wins = allLogs.filter(r => r.rank >= 1 && r.rank <= 3).sort((a, b) => a.rank - b.rank);
+          const txt = `${t.name} Results\n` + (wins.length ? wins.map(w => `#${w.rank} ${w.name || w.member} — "${w.title || 'Photo'}"${w.score ? ` (${w.score}/10)` : ''}`).join('\n') : 'No winners picked yet.');
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Photo winners copied'));
+        });
         viewHubEl.querySelector('#ph-rds').addEventListener('change', async (e) => {
           const nr = Number(e.target.value);
           const nextPhoto = Object.assign({}, pCfg, { rounds: nr, currentRound: Math.min(currentRound, nr) });
