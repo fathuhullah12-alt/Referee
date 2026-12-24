@@ -6795,7 +6795,11 @@
 
       // ---- 3. PHOTO COMPETITION JUDGE PANEL (Score 1-10 + Pick 1st/2nd/3rd Winners) ----
       function renderPhotoHub(t) {
-        const logs = hubState.runlog.filter(r => r.t === t.id && r.kind === 'photo').sort((a, b) => {
+        const jMap = (t.photo && t.photo.judging && typeof t.photo.judging === 'object') ? t.photo.judging : {};
+        const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'photo')).map(r => {
+          const j = jMap[r.id];
+          return j ? Object.assign({}, r, { score: j.score != null ? j.score : r.score, rank: j.rank != null ? j.rank : r.rank }) : r;
+        }).sort((a, b) => {
           const ra = a.rank || 99, rb = b.rank || 99;
           if (ra !== rb) return ra - rb;
           return (+b.score || 0) - (+a.score || 0) || (b.at || 0) - (a.at || 0);
@@ -6901,13 +6905,14 @@
           wrap.querySelector('#phs-save').addEventListener('click', async () => {
             const btnSave = wrap.querySelector('#phs-save'); btnSave.disabled = true; btnSave.textContent = 'Saving…';
             try {
-              if (r && r._slip) {
-                const meta = { title: r.title || 'Photo', cap: r.caption || '', exif: r.exif || null, score: val, rank: r.rank || 0 };
-                await cloud.db.collection('fundslips').doc(r.id).update({ note: JSON.stringify(meta), status: 'received' });
-              } else {
-                await cloud.db.collection('runlog').doc(r.id).update({ score: val, st: 'a' });
-              }
+              const nextPhoto = Object.assign({}, t.photo || {});
+              const nextJ = Object.assign({}, nextPhoto.judging || {});
+              nextJ[r.id] = Object.assign({}, nextJ[r.id] || {}, { score: val, rank: r.rank || 0 });
+              nextPhoto.judging = nextJ;
+              await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
+              t.photo = nextPhoto;
               wrap.remove();
+              renderHub();
               toast(`Scored ★ ${val}/10 ✓`);
             } catch (e) { btnSave.disabled = false; btnSave.textContent = 'Save Score'; toast('Could not save score.'); }
           });
@@ -6919,9 +6924,15 @@
         viewHubEl.querySelectorAll('[data-ph-rk]').forEach(b => b.addEventListener('click', async () => {
           const [id, rkStr] = b.dataset.phRk.split('|'), rk = Number(rkStr);
           const r = logs.find(x => x.id === id);
-          const next = (r && r.rank === rk) ? null : rk;
+          const next = (r && r.rank === rk) ? 0 : rk;
           try {
-            await cloud.db.collection('runlog').doc(id).update({ rank: next, st: 'a' });
+            const nextPhoto = Object.assign({}, t.photo || {});
+            const nextJ = Object.assign({}, nextPhoto.judging || {});
+            nextJ[id] = Object.assign({}, nextJ[id] || {}, { score: r && r.score != null ? r.score : null, rank: next });
+            nextPhoto.judging = nextJ;
+            await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
+            t.photo = nextPhoto;
+            renderHub();
             toast(next ? 'Picked #' + next + ' Winner!' : 'Winner badge cleared');
           } catch (e) { toast('Could not update winner.'); }
         }));
@@ -6946,6 +6957,9 @@
             (body, acts) => {
               const dl = acts.querySelector('#am-ph-dl');
               if (dl) dl.addEventListener('click', async () => {
+                if (hubState.imgCache[r.id]) {
+                  const a0 = document.createElement('a'); a0.href = hubState.imgCache[r.id]; a0.download = ex.fileName || ((r.title || 'photo') + '.jpg'); a0.click(); return;
+                }
                 const d = await cloud.db.collection('runimg').doc(r.id).get();
                 if (!d.exists || !d.data().img) { toast('File not found.'); return; }
                 const a = document.createElement('a'); a.href = d.data().img; a.download = ex.fileName || ((r.title || 'photo') + '.jpg'); a.click();
