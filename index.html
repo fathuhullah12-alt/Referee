@@ -6125,7 +6125,7 @@
             if (s.coll.startsWith('photo:')) {
               if (s.img) hubState.imgCache[s.id] = s.img;
               let meta = {}; try { meta = JSON.parse(s.note || '{}') || {}; } catch (e) { meta = { cap: s.note || '' }; }
-              return { id: s.id, _slip: true, t: s.coll.slice(6), kind: 'photo', member: s.member, name: s.name || s.member, km: 1, title: meta.title || s.collName || 'Photo', caption: meta.cap || '', exif: meta.exif || null, score: meta.score != null ? meta.score : null, rank: meta.rank || 0, day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'rejected' ? 'r' : 'p' };
+              return { id: s.id, _slip: true, t: s.coll.slice(6), kind: 'photo', member: s.member, name: s.name || s.member, km: 1, title: meta.title || s.collName || 'Photo', caption: meta.cap || '', exif: meta.exif || null, round: Math.max(1, +meta.round || 1), score: meta.score != null ? meta.score : null, rank: meta.rank || 0, day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'rejected' ? 'r' : 'p' };
             }
             return null;
           }).filter(Boolean);
@@ -6793,30 +6793,60 @@
         }));
       }
 
-      // ---- 3. PHOTO COMPETITION JUDGE PANEL (Score 1-10 + Pick 1st/2nd/3rd Winners) ----
+      // ---- 3. PHOTO COMPETITION JUDGE PANEL (Multi-Round + Score 1-10 + Publish Results) ----
+      let phHubFilter = 0;
       function renderPhotoHub(t) {
-        const jMap = (t.photo && t.photo.judging && typeof t.photo.judging === 'object') ? t.photo.judging : {};
-        const logs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'photo')).map(r => {
+        const pCfg = (t.photo && typeof t.photo === 'object') ? t.photo : {};
+        const rounds = Math.max(1, Math.min(10, +pCfg.rounds || 1));
+        const currentRound = Math.max(1, Math.min(rounds, +pCfg.currentRound || 1));
+        const published = !!pCfg.published;
+        const jMap = (pCfg.judging && typeof pCfg.judging === 'object') ? pCfg.judging : {};
+        const allLogs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'photo')).map(r => {
           const j = jMap[r.id];
-          return j ? Object.assign({}, r, { score: j.score != null ? j.score : r.score, rank: j.rank != null ? j.rank : r.rank }) : r;
+          return Object.assign({}, r, {
+            round: Math.max(1, +r.round || 1),
+            score: j && j.score != null ? j.score : r.score,
+            rank: j && j.rank != null ? j.rank : r.rank
+          });
         }).sort((a, b) => {
           const ra = a.rank || 99, rb = b.rank || 99;
           if (ra !== rb) return ra - rb;
           return (+b.score || 0) - (+a.score || 0) || (b.at || 0) - (a.at || 0);
         });
+        if (phHubFilter > rounds) phHubFilter = 0;
+        const logs = (rounds > 1 && phHubFilter > 0) ? allLogs.filter(r => r.round === phHubFilter) : allLogs;
 
         viewHubEl.innerHTML = `
           <div class="hub-head">
             <div>
-              <span class="tag t-rose">📸 Photo Competition Judge Panel</span>
+              <span class="tag ${published ? 't-green' : 't-rose'}">📸 Photo Judge Panel · ${published ? 'Results Published ✓' : 'Judging (Hidden from members)'}</span>
               <h2>${esc(t.name)}</h2>
-              <small>${logs.length} submitted photo(s) · Score 1–10 & pick 1st / 2nd / 3rd winners</small>
+              <small>${allLogs.length} photo(s) · ${rounds === 1 ? 'Single Round (1 photo/member)' : `${rounds} Rounds · Active: Round ${currentRound}`}</small>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-switch">Switch Tournament</button>
-              <button class="btn btn-ghost btn-sm" type="button" id="hub-back">‹ Scoreboard</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <select id="ph-rds" aria-label="Total rounds" style="min-height:34px;padding:4px 10px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--fg);font:600 13px/1.2 var(--font-body);">
+                ${[1,2,3,4,5].map(n => `<option value="${n}" ${rounds === n ? 'selected' : ''}>${n === 1 ? '1 Round (1 photo)' : `${n} Rounds`}</option>`).join('')}
+              </select>
+              <button class="btn btn-sm" type="button" id="ph-pub" style="${published ? 'background:#10b981;border-color:#10b981;color:#fff;' : ''}">${published ? '✓ Published (Hide)' : '📢 Publish Results'}</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
             </div>
           </div>
+
+          ${rounds > 1 ? `
+          <div class="ps-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <small style="color:var(--fg-muted);font-weight:700;">Active Submission Round:</small>
+              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => `<button class="btn ${currentRound === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-cur="${rn}">Round ${rn}</button>`).join('')}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <small style="color:var(--fg-muted);font-weight:700;">Filter:</small>
+              <button class="btn ${phHubFilter === 0 ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="0">All (${allLogs.length})</button>
+              ${Array.from({ length: rounds }, (_, i) => i + 1).map(rn => {
+                const cnt = allLogs.filter(x => x.round === rn).length;
+                return `<button class="btn ${phHubFilter === rn ? '' : 'btn-ghost'} btn-xs" type="button" data-ph-flt="${rn}">R${rn} (${cnt})</button>`;
+              }).join('')}
+            </div>
+          </div>` : ''}
 
           <div class="ps-card">
             ${logs.length ? `<div class="hub-grid">
@@ -6826,7 +6856,7 @@
                     <img data-ph-src="${esc(r.id)}" src="${hubState.imgCache[r.id] || ''}" alt="">
                   </div>
                   <div style="display:grid;gap:2px;">
-                    <b>${r.rank ? (r.rank === 1 ? '🥇 ' : r.rank === 2 ? '🥈 ' : '🥉 ') : ''}${esc(r.title || 'Untitled')}</b>
+                    <b>${r.rank ? (r.rank === 1 ? '🥇 ' : r.rank === 2 ? '🥈 ' : '🥉 ') : ''}${esc(r.title || 'Untitled')}${rounds > 1 ? ` <span class="tag t-amber" style="font-size:10.5px;padding:1px 6px;">R${r.round}</span>` : ''}</b>
                     <small style="color:var(--fg-muted);">By ${esc(r.name || r.member)}${r.score ? ' · ★ ' + r.score + '/10' : ''}</small>
                     ${r.caption ? `<small style="color:var(--fg-dim);">${esc(r.caption)}</small>` : ''}
                   </div>
@@ -6840,7 +6870,7 @@
                   </div>
                 </div>
               `).join('')}
-            </div>` : '<p class="empty-note">No photos submitted yet.</p>'}
+            </div>` : `<p class="empty-note">${phHubFilter ? `No photos submitted in Round ${phHubFilter} yet.` : 'No photos submitted yet.'}</p>`}
           </div>
         `;
 
@@ -6851,8 +6881,39 @@
             if (d.exists && d.data().img) { hubState.imgCache[id] = d.data().img; img.src = d.data().img; }
           }).catch(() => {});
         });
-        viewHubEl.querySelector('#hub-back').addEventListener('click', closeHubToMatch);
-        viewHubEl.querySelector('#hub-switch').addEventListener('click', () => { cloud.pickerTid = null; connectModal.hidden = false; renderConnectModal(); });
+        viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        viewHubEl.querySelector('#ph-rds').addEventListener('change', async (e) => {
+          const nr = Number(e.target.value);
+          const nextPhoto = Object.assign({}, pCfg, { rounds: nr, currentRound: Math.min(currentRound, nr) });
+          try {
+            await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
+            t.photo = nextPhoto; phHubFilter = 0; renderHub();
+            toast(nr === 1 ? 'Set to Single Round (1 photo/member)' : `Set to ${nr} Rounds`);
+          } catch (err) { toast('Could not update rounds.'); }
+        });
+        viewHubEl.querySelector('#ph-pub').addEventListener('click', async () => {
+          const nextPub = !published;
+          if (nextPub && !confirm('Publish official scores & rankings so all members can see the results?')) return;
+          const nextPhoto = Object.assign({}, pCfg, { published: nextPub });
+          try {
+            await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
+            t.photo = nextPhoto; renderHub();
+            toast(nextPub ? '📢 Results published to all members!' : 'Results hidden from members');
+          } catch (err) { toast('Could not update publish status.'); }
+        });
+        viewHubEl.querySelectorAll('[data-ph-cur]').forEach(b => b.addEventListener('click', async () => {
+          const rn = Number(b.dataset.phCur);
+          const nextPhoto = Object.assign({}, pCfg, { currentRound: rn });
+          try {
+            await cloud.db.collection('tournaments').doc(t.id).update({ photo: nextPhoto });
+            t.photo = nextPhoto; renderHub();
+            toast(`Active submission round set to Round ${rn}`);
+          } catch (err) { toast('Could not switch round.'); }
+        }));
+        viewHubEl.querySelectorAll('[data-ph-flt]').forEach(b => b.addEventListener('click', () => {
+          phHubFilter = Number(b.dataset.phFlt);
+          renderHub();
+        }));
         viewHubEl.querySelectorAll('[data-ph-zoom]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.phZoom, b.dataset.phLbl)));
         function openPhotoScoreModal(r) {
           let val = (r && r.score != null && r.score !== '') ? +r.score : 8;
