@@ -5976,7 +5976,7 @@
               const qT = qs.get('t'), qM = qs.get('m');
               if (qT && !hubState.deepLinkHandled) {
                 const foundT = cloud.tournaments.find(x => x.id === qT);
-                if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo' || foundT.category === 'Sadaqat')) {
+                if (foundT && (foundT.category === 'Chess' || foundT.category === 'Run' || foundT.category === 'Photo' || foundT.category === 'Sadaqat' || foundT.category === 'Digu')) {
                   hubState.deepLinkHandled = true;
                   if (hubState.tid !== foundT.id) openHubTournament(foundT);
                   else renderHub();
@@ -6246,7 +6246,7 @@
         viewHubEl.querySelectorAll('[data-hc-tid]').forEach(b => b.addEventListener('click', () => {
           const picked = cloud.tournaments.find(x => x.id === b.dataset.hcTid);
           if (!picked) return;
-          if (picked.category === 'Chess' || picked.category === 'Run' || picked.category === 'Photo' || picked.category === 'Sadaqat') {
+          if (picked.category === 'Chess' || picked.category === 'Run' || picked.category === 'Photo' || picked.category === 'Sadaqat' || picked.category === 'Digu') {
             openHubTournament(picked);
           } else {
             cloud.pickerTid = picked.id;
@@ -6325,6 +6325,66 @@
         else if (t.category === 'Run') renderStravaHub(t);
         else if (t.category === 'Photo') renderPhotoHub(t);
         else if (t.category === 'Sadaqat') renderSadaqatHub(t);
+        else if (t.category === 'Digu') renderDiguHub(t);
+      }
+
+      // ---- 5. DIGU · GIN RUMMY REFEREE HUB (1v1 Match Scoring & Live Sync) ----
+      function renderDiguHub(t) {
+        const matches = (t.matches || []).filter(m => m && (m.home || m.away));
+        const teams = t.teams || t.squads || [];
+        viewHubEl.innerHTML = `
+          <div class="hub-head">
+            <div>
+              <span class="tag t-green">🃏 Digu · Gin Rummy Referee Panel</span>
+              <h2>${esc(t.name)}</h2>
+              <small>${matches.length} match${matches.length === 1 ? '' : 'es'} · ${teams.length} player${teams.length === 1 ? '' : 's'} · Live sync to Main App</small>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" type="button" id="hub-home">🏠 All Cards</button>
+            </div>
+          </div>
+          <div class="ps-card" style="display:grid;gap:10px;">
+            <h3 style="margin:0;font:800 16px var(--font-display);text-transform:uppercase;">Matches (${matches.length})</h3>
+            ${matches.length ? matches.map((m, idx) => {
+              const hs = m.homeScore != null ? +m.homeScore : 0, as = m.awayScore != null ? +m.awayScore : 0;
+              const st = m.status || 'upcoming';
+              return `<div class="ch-board" style="flex-wrap:wrap;gap:10px;">
+                <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:3px;min-width:200px;">
+                  <small style="color:var(--fg-muted);">${esc(m.round || 'Match ' + (idx + 1))} · <b style="text-transform:uppercase;color:${st === 'live' ? 'var(--rose-fg)' : st === 'completed' ? 'var(--teal)' : 'var(--fg-muted)'}">${esc(st)}</b></small>
+                  <b>${esc(m.home || 'TBD')} <span style="color:var(--teal);padding:0 6px;">${hs} – ${as}</span> ${esc(m.away || 'TBD')}</b>
+                </div>
+                <div class="ch-res-btns" style="flex-wrap:wrap;">
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|-1">${esc((m.home || 'P1').split(' ')[0])} −1</button>
+                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|h|1">${esc((m.home || 'P1').split(' ')[0])} +1</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|-1">${esc((m.away || 'P2').split(' ')[0])} −1</button>
+                  <button class="btn btn-xs" type="button" data-dg-sc="${esc(m.id)}|a|1">${esc((m.away || 'P2').split(' ')[0])} +1</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-dg-st="${esc(m.id)}|${st === 'live' ? 'completed' : 'live'}">${st === 'live' ? '✓ Finish' : st === 'completed' ? 'Reopen Live' : '▶ Start Live'}</button>
+                </div>
+              </div>`;
+            }).join('') : '<p class="empty-note">No Digu matches scheduled yet. Add matches in the Main App and they will appear here live.</p>'}
+          </div>
+        `;
+        viewHubEl.querySelector('#hub-home').addEventListener('click', openHomeCardsHub);
+        async function saveDiguMatches(nextMatches, msg) {
+          try { await cloud.db.collection('tournaments').doc(t.id).update({ matches: nextMatches }); toast(msg); }
+          catch (e) { toast('Could not update Digu match.'); }
+        }
+        viewHubEl.querySelectorAll('[data-dg-sc]').forEach(b => b.addEventListener('click', () => {
+          const [mid, side, deltaStr] = b.dataset.dgSc.split('|'), d = Number(deltaStr);
+          const next = JSON.parse(JSON.stringify(t.matches || []));
+          const hit = next.find(x => x.id === mid); if (!hit) return;
+          if (side === 'h') hit.homeScore = Math.max(0, (+hit.homeScore || 0) + d);
+          else hit.awayScore = Math.max(0, (+hit.awayScore || 0) + d);
+          if (hit.status === 'upcoming') hit.status = 'live';
+          saveDiguMatches(next, `${hit.home} ${hit.homeScore || 0} – ${hit.awayScore || 0} ${hit.away}`);
+        }));
+        viewHubEl.querySelectorAll('[data-dg-st]').forEach(b => b.addEventListener('click', () => {
+          const [mid, st] = b.dataset.dgSt.split('|');
+          const next = JSON.parse(JSON.stringify(t.matches || []));
+          const hit = next.find(x => x.id === mid); if (!hit) return;
+          hit.status = st;
+          saveDiguMatches(next, st === 'completed' ? 'Match finished ✓' : 'Match live ▶');
+        }));
       }
 
       // ---- 4. SADAQAT FUNDRAISING HUB (Auto-stepping Target + OCR Verification) ----
@@ -6380,12 +6440,22 @@
         viewHubEl.querySelectorAll('[data-rn-img]').forEach(b => b.addEventListener('click', () => openRunImgModal(b.dataset.rnImg, b.dataset.rnLbl)));
         viewHubEl.querySelectorAll('[data-rn-st]').forEach(b => b.addEventListener('click', async () => {
           const [id, st] = b.dataset.rnSt.split('|');
-          try { await cloud.db.collection('runlog').doc(id).update({ st }); toast(st === 'a' ? 'Slip confirmed ✓' : 'Slip rejected'); } catch (e) { toast('Could not update slip.'); }
+          const row = logs.find(x => x.id === id);
+          try {
+            if (row && row._slip) await cloud.db.collection('fundslips').doc(id).update({ status: st === 'a' ? 'received' : 'rejected' });
+            else await cloud.db.collection('runlog').doc(id).update({ st });
+            toast(st === 'a' ? 'Slip confirmed ✓' : 'Slip rejected');
+          } catch (e) { toast('Could not update slip.'); }
         }));
         viewHubEl.querySelectorAll('[data-rn-del]').forEach(b => b.addEventListener('click', async () => {
           if (!confirm('Delete this donation slip?')) return;
           const id = b.dataset.rnDel;
-          try { await cloud.db.collection('runlog').doc(id).delete(); cloud.db.collection('runimg').doc(id).delete().catch(() => {}); toast('Slip deleted'); } catch (e) {}
+          const row = logs.find(x => x.id === id);
+          try {
+            if (row && row._slip) await cloud.db.collection('fundslips').doc(id).delete();
+            else { await cloud.db.collection('runlog').doc(id).delete(); cloud.db.collection('runimg').doc(id).delete().catch(() => {}); }
+            toast('Slip deleted');
+          } catch (e) {}
         }));
       }
 
@@ -6785,8 +6855,14 @@
           const r = logs.find(x => x.id === id);
           const s = parseFloat(prompt('Judge score (1–10):', (r && r.score) || ''));
           if (!(s >= 0 && s <= 10)) return;
+          const sc = Math.round(s * 10) / 10;
           try {
-            await cloud.db.collection('runlog').doc(id).update({ score: Math.round(s * 10) / 10, st: 'a' });
+            if (r && r._slip) {
+              const meta = { title: r.title || 'Photo', cap: r.caption || '', exif: r.exif || null, score: sc, rank: r.rank || 0 };
+              await cloud.db.collection('fundslips').doc(id).update({ note: JSON.stringify(meta), status: 'received' });
+            } else {
+              await cloud.db.collection('runlog').doc(id).update({ score: sc, st: 'a' });
+            }
             toast('Score saved ✓');
           } catch (e) { toast('Could not save score.'); }
         }));
