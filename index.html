@@ -6214,7 +6214,7 @@
             if (s.coll.startsWith('sadaqat:')) {
               if (s.img) hubState.imgCache[s.id] = s.img;
               const note = String(s.note || ''), anon = note.startsWith('[ANON]');
-              return { id: s.id, _slip: true, t: s.coll.slice(8), kind: 'sadaqat', member: s.member, name: s.name || s.member, km: 1, amount: +s.amt || 0, anon, note: note.replace(/^\[ANON\]\s*/, ''), day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'received' ? 'a' : s.status === 'rejected' ? 'r' : 'p', ocrAmt: s.ocrAmt, ocrMatch: s.ocrMatch };
+              return { id: s.id, _slip: true, t: s.coll.slice(8), kind: 'sadaqat', member: s.member, name: s.name || s.member, km: 1, amount: +s.amt || 0, anon, note: note.replace(/^\[ANON\]\s*/, ''), day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'received' ? 'a' : s.status === 'rejected' ? 'r' : 'p', ocrAmt: s.ocrAmt, ocrMatch: s.ocrMatch, ocrAccMatch: s.ocrAccMatch };
             }
             if (s.coll.startsWith('photo:')) {
               if (s.img) hubState.imgCache[s.id] = s.img;
@@ -6645,11 +6645,11 @@
         const cur = cfg.cur || 'MVR';
         const allLogs = hubState.runlog.filter(r => r.t === t.id && (!r.kind || r.kind === 'sadaqat')).sort((a, b) => (b.at || 0) - (a.at || 0));
         let raised = 0, confCnt = 0, pendCnt = 0, ocrOkCnt = 0;
-        const isConf = r => r.st === 'a' || (cfg.autoConfirm !== false && r.st !== 'r');
+        const isConf = r => r.st === 'a';
         allLogs.forEach(r => {
           if (isConf(r)) { raised += +(r.amount != null ? r.amount : r.km) || 0; confCnt++; }
           else if (r.st === 'p') pendCnt++;
-          if (r.ocrMatch === true) ocrOkCnt++;
+          if (r.ocrMatch === true && r.ocrAccMatch === true) ocrOkCnt++;
         });
         (cfg.manual || []).forEach(m => { raised += +m.amount || 0; confCnt++; });
         let target = Math.max(100, +cfg.target || 5000), step = Math.max(100, +cfg.step || target), tier = 1;
@@ -6660,7 +6660,7 @@
           if (sqHubFlt === 'pending' && r.st !== 'p') return false;
           if (sqHubFlt === 'confirmed' && !isConf(r)) return false;
           if (sqHubFlt === 'rejected' && r.st !== 'r') return false;
-          if (sqHubFlt === 'mismatch' && r.ocrMatch !== false) return false;
+          if (sqHubFlt === 'mismatch' && r.ocrMatch !== false && r.ocrAccMatch !== false) return false;
           if (q && !String(r.name || r.member || '').toLowerCase().includes(q) && !String(r.note || '').toLowerCase().includes(q)) return false;
           return true;
         });
@@ -6695,7 +6695,7 @@
             </div>
             ${logs.length ? logs.map(r => {
               const amt = +(r.amount != null ? r.amount : r.km) || 0;
-              const ocrTxt = r.ocrMatch === true ? ' · OCR Verified' : r.ocrMatch === false && r.ocrAmt ? ` · OCR Mismatch (${cur} ${r.ocrAmt})` : '';
+              const ocrTxt = r.ocrMatch === true && r.ocrAccMatch === true ? ' · OCR Verified (Amt + Acc)' : r.ocrMatch === true && r.ocrAccMatch === false ? ' · Account mismatch' : r.ocrMatch === false && r.ocrAmt ? ` · OCR Mismatch (${cur} ${r.ocrAmt})` : r.ocrMatch === true ? ' · OCR Amt OK' : '';
               return `<div class="ch-board">
                 <div class="ch-pair" style="flex-direction:column;align-items:flex-start;gap:2px;">
                   <b>${esc(r.name || r.member)}${r.anon ? ' (Anonymous)' : ''} · ${cur} ${amt.toLocaleString()}</b>
