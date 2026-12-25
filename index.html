@@ -2105,6 +2105,32 @@
     select option { background: var(--card); color: var(--fg); }
     :root[data-theme="dark"] select option { background: #1a201f; color: #eef1ef; }
     :root[data-theme="light"] select option { background: #ffffff; color: #141a19; }
+    input[type="date"], input[type="month"], input[type="datetime-local"], input[type="time"] {
+      color-scheme: dark;
+      color: var(--fg);
+      background-color: var(--field);
+      border-color: var(--line);
+      cursor: pointer;
+    }
+    :root[data-theme="light"] input[type="date"],
+    :root[data-theme="light"] input[type="month"],
+    :root[data-theme="light"] input[type="datetime-local"],
+    :root[data-theme="light"] input[type="time"] {
+      color-scheme: light;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="month"]::-webkit-calendar-picker-indicator,
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      cursor: pointer;
+      opacity: .75;
+      border-radius: 6px;
+      padding: 3px;
+    }
+    :root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator,
+    :root:not([data-theme="light"]) input[type="month"]::-webkit-calendar-picker-indicator,
+    :root:not([data-theme="light"]) input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      filter: invert(.85) hue-rotate(140deg) saturate(1.2);
+    }
     /* Header Tools Popover */
     .tools-dd { position: relative; }
     .tools-menu {
