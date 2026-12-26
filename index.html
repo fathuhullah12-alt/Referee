@@ -8383,10 +8383,31 @@
       }
     }
     let pending = false;
-    function flush() { pending = false; walk(document.body); }
-    function schedule() { if (!pending) { pending = true; requestAnimationFrame(flush); } }
+    const queue = new Set();
+    let mo = null;
+    function flush() {
+      pending = false;
+      if (mo) mo.disconnect();
+      try {
+        const roots = queue.size ? Array.from(queue) : [document.body];
+        queue.clear();
+        roots.forEach(n => { if (n && document.body && document.body.contains(n)) walk(n); });
+      } finally {
+        if (mo) mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+      }
+    }
+    function schedule(muts) {
+      if (Array.isArray(muts)) {
+        muts.forEach(m => {
+          if (m.type === 'childList') m.addedNodes.forEach(n => queue.add(n));
+          else if (m.target) queue.add(m.target);
+        });
+      }
+      if (!pending) { pending = true; requestAnimationFrame(flush); }
+    }
     if (document.body) walk(document.body);
-    new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    mo = new MutationObserver(schedule);
+    mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   })();
   </script>
 </body>
