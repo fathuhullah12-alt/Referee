@@ -6207,22 +6207,30 @@
           baseRows = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
           mergeHub();
         }, () => {});
-        cloud.db.collection('fundslips').onSnapshot(snap => {
-          slipRows = snap.docs.map(d => {
-            const s = Object.assign({ id: d.id }, d.data());
-            if (!s || typeof s.coll !== 'string') return null;
-            if (s.coll.startsWith('sadaqat:')) {
-              if (s.img) hubState.imgCache[s.id] = s.img;
-              const note = String(s.note || ''), anon = note.startsWith('[ANON]');
-              return { id: s.id, _slip: true, t: s.coll.slice(8), kind: 'sadaqat', member: s.member, name: s.name || s.member, km: 1, amount: +s.amt || 0, anon, note: note.replace(/^\[ANON\]\s*/, ''), day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'received' ? 'a' : s.status === 'rejected' ? 'r' : 'p', ocrAmt: s.ocrAmt, ocrMatch: s.ocrMatch, ocrAccMatch: s.ocrAccMatch };
-            }
-            if (s.coll.startsWith('photo:')) {
-              if (s.img) hubState.imgCache[s.id] = s.img;
-              let meta = {}; try { meta = JSON.parse(s.note || '{}') || {}; } catch (e) { meta = { cap: s.note || '' }; }
-              return { id: s.id, _slip: true, t: s.coll.slice(6), kind: 'photo', member: s.member, name: s.name || s.member, km: 1, title: meta.title || s.collName || 'Photo', caption: meta.cap || '', exif: meta.exif || null, round: Math.max(1, +meta.round || 1), score: meta.score != null ? meta.score : null, rank: meta.rank || 0, day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'rejected' ? 'r' : 'p' };
-            }
-            return null;
-          }).filter(Boolean);
+        let sqRows = [], phRows = [];
+        const mapSlipDoc = d => {
+          const s = Object.assign({ id: d.id }, d.data());
+          if (!s || typeof s.coll !== 'string') return null;
+          if (s.coll.startsWith('sadaqat:')) {
+            if (s.img) hubState.imgCache[s.id] = s.img;
+            const note = String(s.note || ''), anon = note.startsWith('[ANON]');
+            return { id: s.id, _slip: true, t: s.coll.slice(8), kind: 'sadaqat', member: s.member, name: s.name || s.member, km: 1, amount: +s.amt || 0, anon, note: note.replace(/^\[ANON\]\s*/, ''), day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'received' ? 'a' : s.status === 'rejected' ? 'r' : 'p', ocrAmt: s.ocrAmt, ocrMatch: s.ocrMatch, ocrAccMatch: s.ocrAccMatch, ocrRef: s.ocrRef || '', dupFlag: !!s.dupFlag };
+          }
+          if (s.coll.startsWith('photo:')) {
+            if (s.img) hubState.imgCache[s.id] = s.img;
+            let meta = {}; try { meta = JSON.parse(s.note || '{}') || {}; } catch (e) { meta = { cap: s.note || '' }; }
+            return { id: s.id, _slip: true, t: s.coll.slice(6), kind: 'photo', member: s.member, name: s.name || s.member, km: 1, title: meta.title || s.collName || 'Photo', caption: meta.cap || '', exif: meta.exif || null, round: Math.max(1, +meta.round || 1), score: meta.score != null ? meta.score : null, rank: meta.rank || 0, day: s.date || '', at: Date.parse(s.at) || Date.now(), st: s.status === 'rejected' ? 'r' : 'p' };
+          }
+          return null;
+        };
+        cloud.db.collection('fundslips').where('coll', '>=', 'sadaqat:').where('coll', '<', 'sadaqat;').onSnapshot(snap => {
+          sqRows = snap.docs.map(mapSlipDoc).filter(Boolean);
+          slipRows = [...sqRows, ...phRows];
+          mergeHub();
+        }, () => {});
+        cloud.db.collection('fundslips').where('coll', '>=', 'photo:').where('coll', '<', 'photo;').onSnapshot(snap => {
+          phRows = snap.docs.map(mapSlipDoc).filter(Boolean);
+          slipRows = [...sqRows, ...phRows];
           mergeHub();
         }, () => {});
       }
